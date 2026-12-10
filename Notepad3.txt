@@ -54,6 +54,13 @@ Inconsistent Line Endings
   consistent line endings when saving" is turned on.
 
 
+Settings File
+
+  If no ini-file is found, it's created at the first start: next to
+  Notepad3.exe, or in %APPDATA% if that directory can't be written.
+  Use /f0 to run without an ini-file.
+
+
 Search in all Open Tabs
 
   With the option "All open tabs" in the Find dialog, Find Next (F3)
@@ -66,12 +73,14 @@ Search in all Open Tabs
   display this message again". It can be turned back on with Settings,
   Ask Before Search Wraps Around.
 
-  If no ini-file is found, it's created at the first start: next to
-  Notepad3.exe, or in %APPDATA% if that directory can't be written.
-  Use /f0 to run without an ini-file.
-
-  Replacing, and Select To Next and Previous (F2, Shift+F2), stay in the
-  current tab.
+  In the Replace dialog the option is called "In all open tabs". It
+  also makes Replace All work in every open tab: you are asked first,
+  with the number of occurrences and the tabs they are in. Each tab's
+  replacements are one undo step in that tab, and nothing is saved.
+  Read-only tabs, tabs whose file changed on disk, and tabs whose
+  encoding can't hold the replacement text are skipped and named in the
+  question. Replace, Replace in Selection, and Select To Next and
+  Previous (F2, Shift+F2) stay in the current tab.
 
   Find All, in the Find dialog, lists every match in a panel below the
   editor: file, line number and the text of the line. With "All open

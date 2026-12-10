@@ -664,7 +664,7 @@ BEGIN
                     WS_TABSTOP,125,66,75,10
     CONTROL         "C&lose after replace",IDC_FINDCLOSE,"Button",
                     BS_AUTOCHECKBOX | WS_TABSTOP,125,78,77,10
-    CONTROL         "Find in all &open tabs",IDC_FINDALLTABS,"Button",
+    CONTROL         "In all &open tabs",IDC_FINDALLTABS,"Button",
                     BS_AUTOCHECKBOX | WS_TABSTOP,125,90,85,10
     DEFPUSHBUTTON   "&Find Next",IDOK,215,7,50,14
     PUSHBUTTON      "Find &Previous",IDC_FINDPREV,215,24,50,14
@@ -1585,6 +1585,18 @@ BEGIN
     IDS_FINDALL_COLFILE     "File"
     IDS_FINDALL_COLLINE     "Line"
     IDS_FINDALL_COLTEXT     "Text"
+    IDS_REPLTABS_UNTITLED   "Untitled (tab %i)"
+    IDS_REPLTABS_CONFIRM    "Replace %i occurrences of the specified text in %i tabs?"
+    IDS_REPLTABS_CONFIRM1   "Replace %i occurrences of the specified text in 1 tab?"
+    IDS_REPLTABS_ITEM       "%s (%i)"
+    IDS_REPLTABS_MORE       "and %i more tabs"
+    IDS_REPLTABS_SKIPPED    "Skipped:"
+    IDS_REPLTABS_READONLY   "%s (read-only)"
+    IDS_REPLTABS_CHANGED    "%s (changed on disk, switch to the tab first)"
+    IDS_REPLTABS_ENCODING   "%s (the replacement text can't be written in its encoding)"
+    IDS_REPLTABS_NONE       "Nothing can be replaced, the text was only found in tabs that are skipped:"
+    IDS_REPLTABS_NOTE       "Nothing is saved. One Undo in a tab restores that tab."
+    IDS_REPLTABS_DONE       "%i occurrences of the specified text have been replaced in %i tabs."
 END
 
 STRINGTABLE

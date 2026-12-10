@@ -421,6 +421,18 @@
 #define IDS_FINDALL_COLFILE             50059
 #define IDS_FINDALL_COLLINE             50060
 #define IDS_FINDALL_COLTEXT             50061
+#define IDS_REPLTABS_UNTITLED           50062
+#define IDS_REPLTABS_CONFIRM            50063
+#define IDS_REPLTABS_CONFIRM1           50064
+#define IDS_REPLTABS_ITEM               50065
+#define IDS_REPLTABS_MORE               50066
+#define IDS_REPLTABS_SKIPPED            50067
+#define IDS_REPLTABS_READONLY           50068
+#define IDS_REPLTABS_CHANGED            50069
+#define IDS_REPLTABS_ENCODING           50070
+#define IDS_REPLTABS_NONE               50071
+#define IDS_REPLTABS_NOTE               50072
+#define IDS_REPLTABS_DONE               50073
 #define IDS_CMDLINEHELP                 60000
 
 // Next default values for new objects

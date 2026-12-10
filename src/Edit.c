@@ -5186,7 +5186,10 @@ INT_PTR CALLBACK EditFindReplaceDlgProcW(HWND hwnd,UINT umsg,WPARAM wParam,LPARA
 
             case IDC_REPLACEALL:
               bReplaceInitialized = TRUE;
-              EditReplaceAll(lpefr->hwnd,lpefr,TRUE);
+              if (lpefr->bAllTabs && Doc_GetCount() > 1)
+                EditReplaceAllInTabs(hwnd,lpefr);
+              else
+                EditReplaceAll(lpefr->hwnd,lpefr,TRUE);
               break;
 
             case IDC_REPLACEINSEL:
@@ -5747,65 +5750,33 @@ BOOL EditReplace(HWND hwnd,LPCEDITFINDREPLACE lpefr)
 
 //=============================================================================
 //
-//  EditReplaceAll()
+//  EditReplaceAllIn() - Replaces every match in a Scintilla window, as one undo
+//                       step. The texts are in the code page of the window,
+//                       with backslashes transformed. Returns the count.
 //
-BOOL EditReplaceAll(HWND hwnd,LPCEDITFINDREPLACE lpefr,BOOL bShowInfo)
+static int EditReplaceAllIn(HWND hwnd,UINT fuFlags,const char *pszFind,
+                            const char *pszReplace,int iReplaceMsg)
 {
 
   struct TextToFind ttf;
   int iPos;
   int iCount = 0;
-  int iReplaceMsg = (lpefr->fuFlags & SCFIND_REGEXP) ? SCI_REPLACETARGETRE : SCI_REPLACETARGET;
-  char szFind2[512];
-  char *pszReplace2;
   BOOL bRegexStartOfLine;
   BOOL bRegexStartOrEndOfLine;
 
-  if (!lstrlenA(lpefr->szFind))
-    return /*EditFindReplaceDlg(hwnd,lpefr,TRUE)*/FALSE;
-
-  // Show wait cursor...
-  BeginWaitCursor();
-
-  lstrcpynA(szFind2,lpefr->szFind,COUNTOF(szFind2));
-  if (lpefr->bTransformBS)
-    TransformBackslashes(szFind2,(lpefr->fuFlags & SCFIND_REGEXP),
-      (UINT)SendMessage(hwnd,SCI_GETCODEPAGE,0,0));
-
-  if (lstrlenA(szFind2) == 0)
-  {
-    InfoBox(0,L"MsgNotFound",IDS_NOTFOUND);
-    return FALSE;
-  }
-
   bRegexStartOfLine =
-    (szFind2[0] == '^');
+    (pszFind[0] == '^');
   bRegexStartOrEndOfLine =
-    (lpefr->fuFlags & SCFIND_REGEXP &&
-      (!lstrcmpA(szFind2,"$") || !lstrcmpA(szFind2,"^") || !lstrcmpA(szFind2,"^$")));
-
-  if (lstrcmpA(lpefr->szReplace,"^c") == 0) {
-    iReplaceMsg = SCI_REPLACETARGET;
-    pszReplace2 = EditGetClipboardText(hwnd);
-  }
-  else {
-    //lstrcpyA(szReplace2,lpefr->szReplace);
-    pszReplace2 = StrDupA(lpefr->szReplace);
-    if (lpefr->bTransformBS)
-      TransformBackslashes(pszReplace2,(lpefr->fuFlags & SCFIND_REGEXP),
-        (UINT)SendMessage(hwnd,SCI_GETCODEPAGE,0,0));
-  }
-
-  if (!pszReplace2)
-    pszReplace2 = StrDupA("");
+    (fuFlags & SCFIND_REGEXP &&
+      (!lstrcmpA(pszFind,"$") || !lstrcmpA(pszFind,"^") || !lstrcmpA(pszFind,"^$")));
 
   ZeroMemory(&ttf,sizeof(ttf));
 
   ttf.chrg.cpMin = 0;
   ttf.chrg.cpMax = (int)SendMessage(hwnd,SCI_GETLENGTH,0,0);
-  ttf.lpstrText = szFind2;
+  ttf.lpstrText = (char*)pszFind;
 
-  while ((iPos = (int)SendMessage(hwnd,SCI_FINDTEXT,lpefr->fuFlags,(LPARAM)&ttf)) != -1)
+  while ((iPos = (int)SendMessage(hwnd,SCI_FINDTEXT,fuFlags,(LPARAM)&ttf)) != -1)
   {
     int iReplacedLen;
     //char ch;
@@ -5823,7 +5794,7 @@ BOOL EditReplaceAll(HWND hwnd,LPCEDITFINDREPLACE lpefr,BOOL bShowInfo)
 
     SendMessage(hwnd,SCI_SETTARGETSTART,ttf.chrgText.cpMin,0);
     SendMessage(hwnd,SCI_SETTARGETEND,ttf.chrgText.cpMax,0);
-    iReplacedLen = (int)SendMessage(hwnd,iReplaceMsg,(WPARAM)-1,(LPARAM)pszReplace2);
+    iReplacedLen = (int)SendMessage(hwnd,iReplaceMsg,(WPARAM)-1,(LPARAM)pszReplace);
 
     ttf.chrg.cpMin = ttf.chrgText.cpMin + iReplacedLen;
     ttf.chrg.cpMax = (int)SendMessage(hwnd,SCI_GETLENGTH,0,0);
@@ -5849,6 +5820,57 @@ BOOL EditReplaceAll(HWND hwnd,LPCEDITFINDREPLACE lpefr,BOOL bShowInfo)
 
   if (iCount)
     SendMessage(hwnd,SCI_ENDUNDOACTION,0,0);
+
+  return iCount;
+
+}
+
+
+//=============================================================================
+//
+//  EditReplaceAll()
+//
+BOOL EditReplaceAll(HWND hwnd,LPCEDITFINDREPLACE lpefr,BOOL bShowInfo)
+{
+
+  int iCount;
+  int iReplaceMsg = (lpefr->fuFlags & SCFIND_REGEXP) ? SCI_REPLACETARGETRE : SCI_REPLACETARGET;
+  char szFind2[512];
+  char *pszReplace2;
+
+  if (!lstrlenA(lpefr->szFind))
+    return /*EditFindReplaceDlg(hwnd,lpefr,TRUE)*/FALSE;
+
+  // Show wait cursor...
+  BeginWaitCursor();
+
+  lstrcpynA(szFind2,lpefr->szFind,COUNTOF(szFind2));
+  if (lpefr->bTransformBS)
+    TransformBackslashes(szFind2,(lpefr->fuFlags & SCFIND_REGEXP),
+      (UINT)SendMessage(hwnd,SCI_GETCODEPAGE,0,0));
+
+  if (lstrlenA(szFind2) == 0)
+  {
+    InfoBox(0,L"MsgNotFound",IDS_NOTFOUND);
+    return FALSE;
+  }
+
+  if (lstrcmpA(lpefr->szReplace,"^c") == 0) {
+    iReplaceMsg = SCI_REPLACETARGET;
+    pszReplace2 = EditGetClipboardText(hwnd);
+  }
+  else {
+    //lstrcpyA(szReplace2,lpefr->szReplace);
+    pszReplace2 = StrDupA(lpefr->szReplace);
+    if (lpefr->bTransformBS)
+      TransformBackslashes(pszReplace2,(lpefr->fuFlags & SCFIND_REGEXP),
+        (UINT)SendMessage(hwnd,SCI_GETCODEPAGE,0,0));
+  }
+
+  if (!pszReplace2)
+    pszReplace2 = StrDupA("");
+
+  iCount = EditReplaceAllIn(hwnd,lpefr->fuFlags,szFind2,pszReplace2,iReplaceMsg);
 
   // Remove wait cursor
   EndWaitCursor();
@@ -6015,6 +6037,362 @@ BOOL EditReplaceAllInSelection(HWND hwnd,LPCEDITFINDREPLACE lpefr,BOOL bShowInfo
   LocalFree(pszReplace2);
   return TRUE;
 
+}
+
+
+//=============================================================================
+//
+//  EditReplaceAllInTabs() - Replace All in every open tab, after asking once.
+//                           Each tab gets one undo step, and nothing is saved.
+//
+#define RAT_REPLACE   0
+#define RAT_READONLY  1
+#define RAT_CHANGED   2
+#define RAT_ENCODING  3
+#define RAT_LISTMAX   20  // tabs listed in the question, of each kind
+
+typedef struct _replacetab
+{
+  DOCUMENT *pDoc;
+  char     *pszFind;      // in the code page of the tab
+  char     *pszReplace;
+  int       iReplaceMsg;
+  int       iSkip;        // RAT_...
+  int       cMatches;     // replacements, 0 if skipped
+
+} REPLACETAB;
+
+
+// Converts a text to a code page, NULL if it can't be represented exactly,
+// so the text is never written with replacement characters
+static char *EditWideToCodePage(LPCWSTR lpwsz,UINT cp)
+{
+  int cch = lstrlenW(lpwsz) + 1;
+  int cb = WideCharToMultiByte(cp,0,lpwsz,cch,NULL,0,NULL,NULL);
+  int cchBack;
+  char *psz;
+  WCHAR *pwszBack;
+  BOOL bExact = FALSE;
+
+  if (cb <= 0 || !(psz = LocalAlloc(LPTR,cb)))
+    return NULL;
+  WideCharToMultiByte(cp,0,lpwsz,cch,psz,cb,NULL,NULL);
+
+  cchBack = MultiByteToWideChar(cp,0,psz,cb,NULL,0);
+  if (cchBack == cch && (pwszBack = LocalAlloc(LPTR,cchBack * sizeof(WCHAR)))) {
+    MultiByteToWideChar(cp,0,psz,cb,pwszBack,cchBack);
+    bExact = (memcmp(pwszBack,lpwsz,cch * sizeof(WCHAR)) == 0);
+    LocalFree(pwszBack);
+  }
+
+  if (!bExact) {
+    LocalFree(psz);
+    return NULL;
+  }
+  return psz;
+}
+
+
+// The text of the clipboard, NULL if there's none
+static WCHAR *EditGetClipboardTextW()
+{
+  WCHAR *pwsz = NULL;
+  HANDLE hmem;
+
+  if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(hwndMain))
+    return NULL;
+
+  if ((hmem = GetClipboardData(CF_UNICODETEXT)) != NULL) {
+    WCHAR *pwch = GlobalLock(hmem);
+    if (pwch) {
+      pwsz = StrDupW(pwch);
+      GlobalUnlock(hmem);
+    }
+  }
+  CloseClipboard();
+  return pwsz;
+}
+
+
+// The file name of a tab, the full path if another tab has the same name
+static void EditGetTabName(const DOCUMENT *pDoc,LPWSTR lpszName,int cchName)
+{
+  WCHAR tch[64];
+  LPCWSTR lpszFile;
+  int i;
+
+  if (!lstrlen(pDoc->szCurFile)) {
+    GetString(IDS_REPLTABS_UNTITLED,tch,COUNTOF(tch));
+    wsprintf(lpszName,tch,Doc_GetIndex(pDoc) + 1);
+    return;
+  }
+
+  lpszFile = PathFindFileName(pDoc->szCurFile);
+  for (i = 0; i < Doc_GetCount(); i++) {
+    const DOCUMENT *pOther = Doc_Get(i);
+    if (pOther != pDoc && lstrlen(pOther->szCurFile) &&
+        lstrcmpi(PathFindFileName(pOther->szCurFile),lpszFile) == 0) {
+      lpszFile = pDoc->szCurFile;
+      break;
+    }
+  }
+  StrCpyN(lpszName,lpszFile,cchName);
+}
+
+
+// Appends one line, with the name of a tab, to the text of a question
+static void EditAppendTabLine(LPWSTR lpszText,int cchText,UINT uidFormat,
+                              const DOCUMENT *pDoc,int iCount)
+{
+  WCHAR tchFormat[128];
+  WCHAR tchName[MAX_PATH+40];
+  WCHAR tchLine[MAX_PATH+200];
+
+  GetString(uidFormat,tchFormat,COUNTOF(tchFormat));
+  if (pDoc)
+    EditGetTabName(pDoc,tchName,COUNTOF(tchName));
+  if (pDoc)
+    wsprintf(tchLine,tchFormat,tchName,iCount);
+  else
+    wsprintf(tchLine,tchFormat,iCount);
+  StrCatBuff(lpszText,L"\n  ",cchText);
+  StrCatBuff(lpszText,tchLine,cchText);
+}
+
+
+// Asks below the main window, so no tab can be changed or closed meanwhile.
+// The dialog is disabled as well, and active again afterwards.
+static int EditAskAboutTabs(HWND hwndDlg,LPCWSTR lpszText,UINT uType)
+{
+  WCHAR szTitle[64];
+  int iResult;
+
+  GetString(IDS_APPTITLE,szTitle,COUNTOF(szTitle));
+  EnableWindow(hwndDlg,FALSE);
+  iResult = MessageBoxEx(hwndMain,lpszText,szTitle,uType | MB_SETFOREGROUND,
+              MAKELANGID(LANG_NEUTRAL,SUBLANG_DEFAULT));
+  EnableWindow(hwndDlg,TRUE);
+  SetActiveWindow(hwndDlg);
+  return iResult;
+}
+
+
+BOOL EditReplaceAllInTabs(HWND hwndDlg,LPCEDITFINDREPLACE lpefr)
+{
+  static BOOL bBusy = FALSE;
+  int cDocs = Doc_GetCount();
+  REPLACETAB *pTabs;
+  HWND hwndScratch;
+  WCHAR *pwszClip = NULL;
+  BOOL bClip = (lstrcmpA(lpefr->szReplaceUTF8,"^c") == 0);
+  WCHAR wszReplace[3*512];
+  int cMatches = 0, cTabs = 0, cSkipped = 0;
+  int cListed, cchText = 0x10000;
+  WCHAR *pszText;
+  WCHAR tch[256];
+  int i;
+
+  // Not below a question about a tab, or while asking already
+  if (bBusy || !IsWindowEnabled(hwndMain)) {
+    MessageBeep(MB_ICONEXCLAMATION);
+    return FALSE;
+  }
+
+  if (!lstrlenA(lpefr->szFind))
+    return FALSE;
+
+  if (!MultiByteToWideChar(CP_UTF8,0,lpefr->szReplaceUTF8,-1,wszReplace,COUNTOF(wszReplace)))
+    wszReplace[0] = 0;
+
+  pTabs = LocalAlloc(LPTR,cDocs * sizeof(REPLACETAB));
+  pszText = LocalAlloc(LPTR,cchText * sizeof(WCHAR));
+  if (!pTabs || !pszText) {
+    if (pTabs) LocalFree(pTabs);
+    if (pszText) LocalFree(pszText);
+    return FALSE;
+  }
+
+  bBusy = TRUE;
+  BeginWaitCursor();
+
+  if (bClip)
+    pwszClip = EditGetClipboardTextW();
+
+  // The matches are counted by replacing them in a copy of the text, in a
+  // hidden editor that is never shown and has no parent to notify, so the
+  // question tells exactly what will happen
+  hwndScratch = CreateWindowEx(0,L"Scintilla",NULL,WS_POPUP,0,0,0,0,
+                  NULL,NULL,g_hInstance,NULL);
+  if (hwndScratch) {
+    SendMessage(hwndScratch,SCI_SETUNDOCOLLECTION,FALSE,0);
+    SendMessage(hwndScratch,SCI_SETMODEVENTMASK,0,0);
+  }
+
+  for (i = 0; i < cDocs; i++) {
+
+    REPLACETAB *pTab = &pTabs[i];
+    DOCUMENT *pDoc = Doc_Get(i);
+    HWND hwnd = pDoc->hwndEdit;
+    UINT cp = (UINT)SendMessage(hwnd,SCI_GETCODEPAGE,0,0);
+    int iLength = (int)SendMessage(hwnd,SCI_GETLENGTH,0,0);
+    char szFind[3*512];
+    struct TextToFind ttf;
+
+    pTab->pDoc = pDoc;
+
+    // Find text that can't be in this code page is not found, as by Find
+    if (!EditGetFindText(pDoc,lpefr,szFind,COUNTOF(szFind)))
+      continue;
+
+    ZeroMemory(&ttf,sizeof(ttf));
+    ttf.chrg.cpMax = iLength;
+    ttf.lpstrText = szFind;
+    if (SendMessage(hwnd,SCI_FINDTEXT,lpefr->fuFlags,(LPARAM)&ttf) == -1)
+      continue;
+
+    if (pDoc->bReadOnly || SendMessage(hwnd,SCI_GETREADONLY,0,0))
+      pTab->iSkip = RAT_READONLY;
+    // The file changed on disk, and the question about it is still to come
+    else if (pDoc->bChangePending)
+      pTab->iSkip = RAT_CHANGED;
+    else if (bClip) {
+      // Pasted as by Ctrl+V, with the line endings of this tab
+      char *psz = (pwszClip) ? EditWideToCodePage(pwszClip,cp) : NULL;
+      if (psz || !pwszClip) {
+        if (psz)
+          LocalFree(psz);
+        pTab->pszReplace = EditGetClipboardText(hwnd);
+        if (!pTab->pszReplace)
+          pTab->pszReplace = StrDupA("");
+      }
+      else
+        pTab->iSkip = RAT_ENCODING;
+      pTab->iReplaceMsg = SCI_REPLACETARGET;
+    }
+    else {
+      if ((pTab->pszReplace = EditWideToCodePage(wszReplace,cp)) != NULL) {
+        if (lpefr->bTransformBS)
+          TransformBackslashes(pTab->pszReplace,(lpefr->fuFlags & SCFIND_REGEXP),cp);
+      }
+      else
+        pTab->iSkip = RAT_ENCODING;
+      pTab->iReplaceMsg = (lpefr->fuFlags & SCFIND_REGEXP) ? SCI_REPLACETARGETRE : SCI_REPLACETARGET;
+    }
+
+    if (pTab->iSkip != RAT_REPLACE) {
+      cSkipped++;
+      continue;
+    }
+
+    pTab->pszFind = StrDupA(szFind);
+
+    if (hwndScratch) {
+      SendMessage(hwndScratch,SCI_SETCODEPAGE,cp,0);
+      SendMessage(hwndScratch,SCI_CLEARALL,0,0);
+      SendMessage(hwndScratch,SCI_APPENDTEXT,iLength,
+        SendMessage(hwnd,SCI_GETCHARACTERPOINTER,0,0));
+      pTab->cMatches = EditReplaceAllIn(hwndScratch,lpefr->fuFlags,
+                         pTab->pszFind,pTab->pszReplace,pTab->iReplaceMsg);
+      SendMessage(hwndScratch,SCI_CLEARALL,0,0);
+    }
+
+    if (pTab->cMatches > 0) {
+      cMatches += pTab->cMatches;
+      cTabs++;
+    }
+  }
+
+  if (hwndScratch)
+    DestroyWindow(hwndScratch);
+
+  EndWaitCursor();
+
+  // The question: what will be replaced, and which tabs are skipped
+  if (cTabs > 0) {
+    GetString((cTabs == 1) ? IDS_REPLTABS_CONFIRM1 : IDS_REPLTABS_CONFIRM,tch,COUNTOF(tch));
+    wsprintf(pszText,tch,cMatches,cTabs);
+    StrCatBuff(pszText,L"\n",cchText);
+    for (i = 0, cListed = 0; i < cDocs; i++) {
+      if (pTabs[i].iSkip == RAT_REPLACE && pTabs[i].cMatches > 0 && cListed++ < RAT_LISTMAX)
+        EditAppendTabLine(pszText,cchText,IDS_REPLTABS_ITEM,pTabs[i].pDoc,pTabs[i].cMatches);
+    }
+    if (cListed > RAT_LISTMAX)
+      EditAppendTabLine(pszText,cchText,IDS_REPLTABS_MORE,NULL,cListed - RAT_LISTMAX);
+  }
+  else if (cSkipped > 0)
+    GetString(IDS_REPLTABS_NONE,pszText,cchText);
+
+  if (cSkipped > 0) {
+    if (cTabs > 0) {
+      GetString(IDS_REPLTABS_SKIPPED,tch,COUNTOF(tch));
+      StrCatBuff(pszText,L"\n\n",cchText);
+      StrCatBuff(pszText,tch,cchText);
+    }
+    for (i = 0, cListed = 0; i < cDocs; i++) {
+      UINT uid = (pTabs[i].iSkip == RAT_READONLY) ? IDS_REPLTABS_READONLY :
+                 (pTabs[i].iSkip == RAT_CHANGED) ? IDS_REPLTABS_CHANGED : IDS_REPLTABS_ENCODING;
+      if (pTabs[i].iSkip != RAT_REPLACE && cListed++ < RAT_LISTMAX)
+        EditAppendTabLine(pszText,cchText,uid,pTabs[i].pDoc,0);
+    }
+    if (cListed > RAT_LISTMAX)
+      EditAppendTabLine(pszText,cchText,IDS_REPLTABS_MORE,NULL,cListed - RAT_LISTMAX);
+  }
+
+  if (cTabs > 0) {
+    GetString(IDS_REPLTABS_NOTE,tch,COUNTOF(tch));
+    StrCatBuff(pszText,L"\n\n",cchText);
+    StrCatBuff(pszText,tch,cchText);
+  }
+
+  if (cTabs == 0) {
+    if (cSkipped > 0)
+      EditAskAboutTabs(hwndDlg,pszText,MB_OK | MB_ICONEXCLAMATION);
+    else
+      InfoBox(0,L"MsgNotFound",IDS_NOTFOUND);
+    cMatches = 0;
+  }
+
+  else if (EditAskAboutTabs(hwndDlg,pszText,MB_OKCANCEL | MB_ICONEXCLAMATION) != IDOK)
+    cMatches = 0;
+
+  else {
+    // Replace without activating any tab. Scintilla keeps the caret, the
+    // selection and the first visible line of each, and every tab reports its
+    // changes as when edited by hand: modified state, line endings, session.
+    cMatches = 0;
+    cTabs = 0;
+    BeginWaitCursor();
+    for (i = 0; i < cDocs; i++) {
+      REPLACETAB *pTab = &pTabs[i];
+      int iCount;
+      // Nothing can change below the question, but make sure
+      if (pTab->iSkip != RAT_REPLACE || pTab->cMatches == 0 ||
+          Doc_GetIndex(pTab->pDoc) == -1 || pTab->pDoc->bChangePending)
+        continue;
+      iCount = EditReplaceAllIn(pTab->pDoc->hwndEdit,lpefr->fuFlags,
+                 pTab->pszFind,pTab->pszReplace,pTab->iReplaceMsg);
+      if (iCount > 0) {
+        cMatches += iCount;
+        cTabs++;
+      }
+    }
+    EndWaitCursor();
+    InfoBox(0,L"MsgReplaceCount",IDS_REPLTABS_DONE,cMatches,cTabs);
+  }
+
+  for (i = 0; i < cDocs; i++) {
+    if (pTabs[i].pszFind)
+      LocalFree(pTabs[i].pszFind);
+    if (pTabs[i].pszReplace)
+      LocalFree(pTabs[i].pszReplace);
+  }
+  if (pwszClip)
+    LocalFree(pwszClip);
+  LocalFree(pTabs);
+  LocalFree(pszText);
+  bBusy = FALSE;
+
+  return (cMatches > 0);
 }
 
 

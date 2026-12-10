@@ -38,7 +38,8 @@ typedef struct _editfindreplace
   BOOL bReplaceClose;
   BOOL bNoFindWrap;
   HWND hwnd;
-  BOOL bAllTabs; // Find Next and Find Previous continue in the other tabs
+  BOOL bAllTabs; // Find Next and Find Previous continue in the other tabs,
+                 // Find All and Replace All work in all tabs
   //HANDLE hMRUFind;
   //HANDLE hMRUReplace;
 
@@ -129,6 +130,7 @@ BOOL  EditFindPrev(HWND,LPCEDITFINDREPLACE,BOOL);
 BOOL  EditReplace(HWND,LPCEDITFINDREPLACE);
 BOOL  EditReplaceAll(HWND,LPCEDITFINDREPLACE,BOOL);
 BOOL  EditReplaceAllInSelection(HWND,LPCEDITFINDREPLACE,BOOL);
+BOOL  EditReplaceAllInTabs(HWND,LPCEDITFINDREPLACE);
 BOOL  EditLinenumDlg(HWND);
 BOOL  EditModifyLinesDlg(HWND,LPWSTR,LPWSTR);
 BOOL  EditEncloseSelectionDlg(HWND,LPWSTR,LPWSTR);

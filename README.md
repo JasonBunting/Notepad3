@@ -67,7 +67,19 @@ Turn on "All open tabs" in the Find dialog (Ctrl+F), and Find Next and Find Prev
 - Tabs are searched in the order of the tab strip, as if they were one document. A tab without a match is skipped without being shown.
 - After the last tab you are asked once whether to restart at the first one, and only if there is something to find there. "Don't wrap around" stops at the last tab instead. Tick "Don't display this message again" in the question and the search restarts without asking, in one tab or in all; Settings > Ask Before Search Wraps Around turns the question back on.
 - The option also applies to F3, Shift+F3, Ctrl+F3 and Ctrl+Shift+F3 while the dialog is closed, and it's saved with the other settings (`FindAllTabs` in the settings file).
-- Select To Next and Select To Previous (F2, Shift+F2) stay in the current tab, and so does replacing. In the Replace dialog the option is called "Find in all open tabs", and is only used by Find Next and Find Previous there.
+- Select To Next and Select To Previous (F2, Shift+F2) stay in the current tab. In the Replace dialog the option is called "In all open tabs"; there it is used by Find Next, Find Previous and Replace All (see below). Replace and "In Selection" stay in the current tab.
+
+### Replace All in all open tabs
+
+With "In all open tabs" ticked in the Replace dialog (Ctrl+H), Replace All replaces in every open tab. With it unticked, or with only one tab open, Replace All works in the current tab as before.
+
+- You are always asked first. The question says how many occurrences will be replaced in how many tabs and lists the tabs with their counts (the first 20, then how many more). Cancel changes nothing. If nothing is found anywhere, you only get the usual "not found" message.
+- Match case, whole word, word start, regular expressions (with `\1` groups, `^` and `$`), transformed backslashes and `^c` (the clipboard) work as for Replace All in one tab. Each tab gets the search and replacement text in its own encoding.
+- Each tab's replacements are one undo step in that tab; there is no undo across tabs. Changed tabs are marked modified, and nothing is written to disk until you save. Tabs without a match are not touched.
+- No tab is switched to. Tabs keep their encoding and line endings, and inactive tabs keep their caret and scroll position as far as the editor allows.
+- Skipped, and named in the question: read-only tabs, tabs whose file changed on disk and still wait for the question about it (switch to them first), and tabs whose encoding can't hold the replacement text, which is never written as `?`. Text to find that a tab's encoding can't hold is simply not found there, as with Find.
+- Afterwards a message gives the number of replacements and tabs. It can be turned off with "Don't display this message again", together with the count message of a single tab.
+- Rows of an open Find All panel are not updated; they behave as after any other edit.
 
 ### Find All
 
