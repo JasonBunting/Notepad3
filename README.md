@@ -16,6 +16,7 @@ This project is not affiliated with or endorsed by Florian Balmer. It is also un
 | Find Next and Find Previous across all open tabs | Done |
 | Find All across all open tabs, with a list of results | Done |
 | Rename the application to Notepad3, with its own version numbers (from 1.0.0) | Done |
+| Larger toolbar icons, following the display scaling | Done |
 
 ### Tabs
 
@@ -90,6 +91,14 @@ With "In all open tabs" ticked in the Replace dialog (Ctrl+H), Replace All repla
 - The results are not updated while you edit. If a row's match isn't where it was found any more, the first match on the same line is selected instead, or, if there is none, the line is shown and the panel says it no longer has a match. Closing a tab removes its rows.
 - Long lines are shortened around the match, and the indentation, tabs and control characters aren't shown.
 - Close the panel with its × button, or with Esc while the list has the focus. Drag its top edge to change its height, which is kept with the other settings (`FindAllHeight`). The results themselves are not kept.
+
+### Toolbar icon size
+
+Settings > Toolbar Icon Size sets the size of the main toolbar's icons: Small (16 pixels, as in Notepad2), Medium (24), Large (32), or Automatic, the default, which follows the display scaling (16 pixels at 100%, 24 at 150%, 32 at 200%, and sizes in between at other scalings). The same menu is on the toolbar's right-click menu. The change takes effect at once, keeps a customized button order, and is kept with the other settings (`ToolbarIconSize`: 0 for Automatic, or 16, 24 or 32).
+
+- The icons are the original 16-pixel artwork scaled up, so Large is an exact doubling and the other sizes are slightly soft.
+- Toolbar bitmaps of your own in the `[Toolbar Images]` section are shown at their own size with Automatic, and scaled to the chosen size otherwise.
+- The small buttons inside dialogs are not affected.
 
 ### Shortcuts that changed
 

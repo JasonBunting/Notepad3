@@ -81,6 +81,7 @@ BOOL IsElevated();
 BOOL BitmapMergeAlpha(HBITMAP,COLORREF);
 BOOL BitmapAlphaBlend(HBITMAP,COLORREF,BYTE);
 BOOL BitmapGrayScale(HBITMAP);
+HBITMAP BitmapScaleStrip(HBITMAP,int,int,int);
 BOOL VerifyContrast(COLORREF,COLORREF);
 BOOL IsFontAvailable(LPCWSTR);
 

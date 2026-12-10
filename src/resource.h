@@ -331,6 +331,10 @@
 #define IDM_VIEW_RECENTTABORDER         40445
 #define IDM_VIEW_SAVESESSION            40446
 #define IDM_VIEW_ASKFINDWRAP            40447
+#define IDM_VIEW_TBICONS_AUTO           40448
+#define IDM_VIEW_TBICONS_SMALL          40449
+#define IDM_VIEW_TBICONS_MEDIUM         40450
+#define IDM_VIEW_TBICONS_LARGE          40451
 #define IDM_HELP_ABOUT                  40500
 #define IDM_TRAY_RESTORE                40600
 #define IDM_TRAY_EXIT                   40601

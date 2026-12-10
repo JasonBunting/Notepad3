@@ -321,6 +321,13 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "Sh&ow Toolbar",               IDM_VIEW_TOOLBAR
         MENUITEM "C&ustomize Toolbar...",       IDM_VIEW_CUSTOMIZETB
+        POPUP "Toolbar Icon Si&ze"
+        BEGIN
+            MENUITEM "&Automatic",                  IDM_VIEW_TBICONS_AUTO
+            MENUITEM "&Small",                      IDM_VIEW_TBICONS_SMALL
+            MENUITEM "&Medium",                     IDM_VIEW_TBICONS_MEDIUM
+            MENUITEM "&Large",                      IDM_VIEW_TBICONS_LARGE
+        END
         MENUITEM "Sh&ow Statusbar",             IDM_VIEW_STATUSBAR
         MENUITEM SEPARATOR
         MENUITEM "Save Settings On E&xit",      IDM_VIEW_SAVESETTINGS
@@ -350,6 +357,13 @@ BEGIN
     BEGIN
         MENUITEM "Show &Toolbar",               IDM_VIEW_TOOLBAR
         MENUITEM "&Customize Toolbar...",       IDM_VIEW_CUSTOMIZETB
+        POPUP "Toolbar Icon S&ize"
+        BEGIN
+            MENUITEM "&Automatic",                  IDM_VIEW_TBICONS_AUTO
+            MENUITEM "&Small",                      IDM_VIEW_TBICONS_SMALL
+            MENUITEM "&Medium",                     IDM_VIEW_TBICONS_MEDIUM
+            MENUITEM "&Large",                      IDM_VIEW_TBICONS_LARGE
+        END
         MENUITEM "Show &Statusbar",             IDM_VIEW_STATUSBAR
     END
     POPUP "+"

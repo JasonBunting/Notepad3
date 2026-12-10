@@ -302,6 +302,125 @@ BOOL BitmapGrayScale(HBITMAP hbmp)
 
 //=============================================================================
 //
+//  BitmapScaleStrip()
+//  Scale a horizontal strip of cImages equal images to images of cx by cy
+//  pixels; returns a new 32 bit top-down DIB section or NULL
+//
+//  A bitmap with an alpha channel is resampled by area averaging on
+//  premultiplied colors, each image on its own so that neighbours do not
+//  bleed into each other. A whole number factor so gives exact pixel
+//  repetition, and other factors give smoothed edges without a dark or
+//  light fringe. A bitmap without alpha is made transparent by a mask color,
+//  which must survive unchanged, so it is scaled by nearest neighbour.
+//
+HBITMAP BitmapScaleStrip(HBITMAP hbmp,int cImages,int cx,int cy)
+{
+  BITMAP bmp;
+  BITMAPINFO bmi;
+  HDC hdc;
+  HBITMAP hbmpNew;
+  RGBQUAD *pSrc, *pDst = NULL;
+  int cxSrc,cySrc,cxStrip,i,x,y,img;
+  BOOL bAlpha = FALSE;
+
+  if (cImages < 1 || cx < 1 || cy < 1 ||
+      !GetObject(hbmp,sizeof(BITMAP),&bmp) ||
+      bmp.bmWidth < cImages || bmp.bmHeight < 1)
+    return NULL;
+
+  cxSrc = bmp.bmWidth / cImages;
+  cySrc = bmp.bmHeight;
+  cxStrip = cx * cImages;
+
+  pSrc = LocalAlloc(LPTR,sizeof(RGBQUAD) * bmp.bmWidth * cySrc);
+  if (!pSrc)
+    return NULL;
+
+  ZeroMemory(&bmi,sizeof(bmi));
+  bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+  bmi.bmiHeader.biWidth = bmp.bmWidth;
+  bmi.bmiHeader.biHeight = -cySrc;  // top-down
+  bmi.bmiHeader.biPlanes = 1;
+  bmi.bmiHeader.biBitCount = 32;
+  bmi.bmiHeader.biCompression = BI_RGB;
+
+  hdc = GetDC(NULL);
+  if (!GetDIBits(hdc,hbmp,0,cySrc,pSrc,&bmi,DIB_RGB_COLORS)) {
+    ReleaseDC(NULL,hdc);
+    LocalFree(pSrc);
+    return NULL;
+  }
+
+  if (bmp.bmBitsPixel == 32) {
+    for (i = 0; i < bmp.bmWidth * cySrc; i++) {
+      if (pSrc[i].rgbReserved) {
+        bAlpha = TRUE;
+        break;
+      }
+    }
+  }
+
+  bmi.bmiHeader.biWidth = cxStrip;
+  bmi.bmiHeader.biHeight = -cy;
+  hbmpNew = CreateDIBSection(hdc,&bmi,DIB_RGB_COLORS,(void**)&pDst,NULL,0);
+  ReleaseDC(NULL,hdc);
+  if (!hbmpNew || !pDst) {
+    if (hbmpNew)
+      DeleteObject(hbmpNew);
+    LocalFree(pSrc);
+    return NULL;
+  }
+
+  for (img = 0; img < cImages; img++) {
+    for (y = 0; y < cy; y++) {
+      for (x = 0; x < cx; x++) {
+        RGBQUAD *pd = &pDst[y * cxStrip + img * cx + x];
+        if (!bAlpha) {
+          int sx = (int)(((double)x + 0.5) * cxSrc / cx);
+          int sy = (int)(((double)y + 0.5) * cySrc / cy);
+          *pd = pSrc[sy * bmp.bmWidth + img * cxSrc + min(sx,cxSrc-1)];
+        }
+        else {
+          // the source area this pixel covers, in source pixels
+          double x0 = (double)x * cxSrc / cx, x1 = (double)(x+1) * cxSrc / cx;
+          double y0 = (double)y * cySrc / cy, y1 = (double)(y+1) * cySrc / cy;
+          double sW = 0, sA = 0, sR = 0, sG = 0, sB = 0;
+          int sx,sy;
+          for (sy = (int)y0; sy < cySrc && sy < y1; sy++) {
+            double wy = min(y1,sy+1) - max(y0,sy);
+            for (sx = (int)x0; sx < cxSrc && sx < x1; sx++) {
+              double w = wy * (min(x1,sx+1) - max(x0,sx));
+              RGBQUAD *ps = &pSrc[sy * bmp.bmWidth + img * cxSrc + sx];
+              double a = w * ps->rgbReserved;
+              sW += w;
+              sA += a;
+              sR += a * ps->rgbRed;
+              sG += a * ps->rgbGreen;
+              sB += a * ps->rgbBlue;
+            }
+          }
+          if (sA > 0 && sW > 0) {
+            pd->rgbReserved = (BYTE)(sA / sW + 0.5);
+            pd->rgbRed      = (BYTE)(sR / sA + 0.5);
+            pd->rgbGreen    = (BYTE)(sG / sA + 0.5);
+            pd->rgbBlue     = (BYTE)(sB / sA + 0.5);
+            if (pd->rgbReserved == 0)
+              pd->rgbRed = pd->rgbGreen = pd->rgbBlue = 0;
+          }
+          else
+            pd->rgbReserved = pd->rgbRed = pd->rgbGreen = pd->rgbBlue = 0;
+        }
+      }
+    }
+  }
+
+  LocalFree(pSrc);
+  return hbmpNew;
+}
+
+
+//=============================================================================
+//
 //  VerifyContrast()
 //  Check if two colors can be distinguished
 //

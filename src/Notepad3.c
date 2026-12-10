@@ -160,6 +160,7 @@ BOOL      bRecentTabOrder;
 BOOL      bTransparentMode;
 BOOL      bTransparentModeAvailable;
 BOOL      bShowToolbar;
+int       iToolbarIconSize; // 0 = automatic, else 16, 24 or 32 pixels
 BOOL      bShowStatusbar;
 
 typedef struct _wi
@@ -1622,6 +1623,7 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
   HIMAGELIST himl;
   WCHAR szTmp[MAX_PATH];
   BOOL bExternalBitmap = FALSE;
+  int cxImage,cyImage;
 
   DWORD dwToolbarStyle = WS_TOOLBAR;
   DWORD dwStatusbarStyle = WS_CHILD | WS_CLIPSIBLINGS;
@@ -1654,14 +1656,24 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
   }
   if (hbmp)
     bExternalBitmap = TRUE;
-  else {
+  else
     hbmp = LoadImage(hInstance,MAKEINTRESOURCE(IDR_MAINWND),IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION);
-    hbmpCopy = CopyImage(hbmp,IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION);
+  GetObject(hbmp,sizeof(BITMAP),&bmp);
+  // The icon size: a user bitmap keeps its own size unless a size is chosen
+  cxImage = bmp.bmWidth/NUMTOOLBITMAPS;
+  cyImage = bmp.bmHeight;
+  if (iToolbarIconSize || !bExternalBitmap) {
+    int cx = GetToolbarIconSize();
+    cyImage = (cxImage > 0) ? MulDiv(cyImage,cx,cxImage) : cx;
+    cxImage = cx;
   }
+  hbmp = ScaleToolbarBitmap(hbmp,cxImage,cyImage);
+  if (!bExternalBitmap)
+    hbmpCopy = CopyImage(hbmp,IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION);
   GetObject(hbmp,sizeof(BITMAP),&bmp);
   if (!IsXP())
     BitmapMergeAlpha(hbmp,GetSysColor(COLOR_3DFACE));
-  himl = ImageList_Create(bmp.bmWidth/NUMTOOLBITMAPS,bmp.bmHeight,ILC_COLOR32|ILC_MASK,0,0);
+  himl = ImageList_Create(cxImage,cyImage,ILC_COLOR32|ILC_MASK,0,0);
   ImageList_AddMasked(himl,hbmp,CLR_DEFAULT);
   DeleteObject(hbmp);
   SendMessage(hwndToolbar,TB_SETIMAGELIST,0,(LPARAM)himl);
@@ -1674,8 +1686,8 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
       lstrcpy(szTmp,tchToolbarBitmapHot);
     if (hbmp = LoadImage(NULL,szTmp,IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION|LR_LOADFROMFILE))
     {
-      GetObject(hbmp,sizeof(BITMAP),&bmp);
-      himl = ImageList_Create(bmp.bmWidth/NUMTOOLBITMAPS,bmp.bmHeight,ILC_COLOR32|ILC_MASK,0,0);
+      hbmp = ScaleToolbarBitmap(hbmp,cxImage,cyImage);
+      himl = ImageList_Create(cxImage,cyImage,ILC_COLOR32|ILC_MASK,0,0);
       ImageList_AddMasked(himl,hbmp,CLR_DEFAULT);
       DeleteObject(hbmp);
       SendMessage(hwndToolbar,TB_SETHOTIMAGELIST,0,(LPARAM)himl);
@@ -1690,8 +1702,8 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
       lstrcpy(szTmp,tchToolbarBitmapDisabled);
     if (hbmp = LoadImage(NULL,szTmp,IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION|LR_LOADFROMFILE))
     {
-      GetObject(hbmp,sizeof(BITMAP),&bmp);
-      himl = ImageList_Create(bmp.bmWidth/NUMTOOLBITMAPS,bmp.bmHeight,ILC_COLOR32|ILC_MASK,0,0);
+      hbmp = ScaleToolbarBitmap(hbmp,cxImage,cyImage);
+      himl = ImageList_Create(cxImage,cyImage,ILC_COLOR32|ILC_MASK,0,0);
       ImageList_AddMasked(himl,hbmp,CLR_DEFAULT);
       DeleteObject(hbmp);
       SendMessage(hwndToolbar,TB_SETDISABLEDIMAGELIST,0,(LPARAM)himl);
@@ -1708,7 +1720,7 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
     if (fProcessed && !IsXP())
       BitmapMergeAlpha(hbmpCopy,GetSysColor(COLOR_3DFACE));
     if (fProcessed) {
-      himl = ImageList_Create(bmp.bmWidth/NUMTOOLBITMAPS,bmp.bmHeight,ILC_COLOR32|ILC_MASK,0,0);
+      himl = ImageList_Create(cxImage,cyImage,ILC_COLOR32|ILC_MASK,0,0);
       ImageList_AddMasked(himl,hbmpCopy,CLR_DEFAULT);
       SendMessage(hwndToolbar,TB_SETDISABLEDIMAGELIST,0,(LPARAM)himl);
     }
@@ -1790,9 +1802,7 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
 //
 void MsgThemeChanged(HWND hwnd,WPARAM wParam,LPARAM lParam)
 {
-  RECT rc;
   int i;
-  HINSTANCE hInstance = (HINSTANCE)(INT_PTR)GetWindowLongPtr(hwnd,GWLP_HINSTANCE);
 
   // reinitialize edit frame
   UpdateEditFrame();
@@ -1800,17 +1810,87 @@ void MsgThemeChanged(HWND hwnd,WPARAM wParam,LPARAM lParam)
     UpdateEditBorder(Doc_Get(i)->hwndEdit);
 
   // recreate toolbar and statusbar
+  RecreateBars(hwnd);
+}
+
+
+//=============================================================================
+//
+//  RecreateBars() - Rebuild toolbar, rebar and statusbar, e.g. for a new
+//  theme or icon size; keeps the button order, button states and layout
+//
+//
+void RecreateBars(HWND hwnd)
+{
+  RECT rc;
+  HIMAGELIST himl[3];
+  int i;
+  HINSTANCE hInstance = (HINSTANCE)(INT_PTR)GetWindowLongPtr(hwnd,GWLP_HINSTANCE);
+
   Toolbar_GetButtons(hwndToolbar,IDT_FILE_NEW,tchToolbarButtons,COUNTOF(tchToolbarButtons));
+
+  // the toolbar does not free its image lists
+  himl[0] = (HIMAGELIST)SendMessage(hwndToolbar,TB_GETIMAGELIST,0,0);
+  himl[1] = (HIMAGELIST)SendMessage(hwndToolbar,TB_GETHOTIMAGELIST,0,0);
+  himl[2] = (HIMAGELIST)SendMessage(hwndToolbar,TB_GETDISABLEDIMAGELIST,0,0);
 
   DestroyWindow(hwndToolbar);
   DestroyWindow(hwndReBar);
   DestroyWindow(hwndStatus);
+  for (i = 0; i < COUNTOF(himl); i++)
+    if (himl[i])
+      ImageList_Destroy(himl[i]);
+
   CreateBars(hwnd,hInstance);
   UpdateToolbar();
 
   GetClientRect(hwnd,&rc);
   SendMessage(hwnd,WM_SIZE,SIZE_RESTORED,MAKELONG(rc.right,rc.bottom));
   UpdateStatusbar();
+}
+
+
+//=============================================================================
+//
+//  GetToolbarIconSize() - Toolbar icon width in pixels for the setting:
+//  Automatic follows the system DPI exactly, 16 pixels at 96 DPI
+//
+//
+int GetToolbarIconSize()
+{
+  HDC hdc;
+  int dpi;
+
+  if (iToolbarIconSize)
+    return iToolbarIconSize;
+
+  hdc = GetDC(NULL);
+  dpi = GetDeviceCaps(hdc,LOGPIXELSY);
+  ReleaseDC(NULL,hdc);
+  return (dpi > 96) ? MulDiv(16,dpi,96) : 16;
+}
+
+
+//=============================================================================
+//
+//  ScaleToolbarBitmap() - Scale a toolbar bitmap strip to images of cx by cy;
+//  returns the bitmap to use and frees the old one if it was replaced
+//
+//
+HBITMAP ScaleToolbarBitmap(HBITMAP hbmp,int cx,int cy)
+{
+  BITMAP bmp;
+  HBITMAP hbmpNew;
+
+  if (!GetObject(hbmp,sizeof(BITMAP),&bmp) ||
+      (bmp.bmWidth/NUMTOOLBITMAPS == cx && bmp.bmHeight == cy))
+    return hbmp;
+
+  hbmpNew = BitmapScaleStrip(hbmp,NUMTOOLBITMAPS,cx,cy);
+  if (!hbmpNew)
+    return hbmp;
+  DeleteObject(hbmp);
+  return hbmpNew;
 }
 
 
@@ -2085,6 +2165,15 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
   CheckCmd(hmenu,IDM_VIEW_TOOLBAR,bShowToolbar);
   EnableCmd(hmenu,IDM_VIEW_CUSTOMIZETB,bShowToolbar);
   CheckCmd(hmenu,IDM_VIEW_STATUSBAR,bShowStatusbar);
+  if (iToolbarIconSize == 16)
+    i = IDM_VIEW_TBICONS_SMALL;
+  else if (iToolbarIconSize == 24)
+    i = IDM_VIEW_TBICONS_MEDIUM;
+  else if (iToolbarIconSize == 32)
+    i = IDM_VIEW_TBICONS_LARGE;
+  else
+    i = IDM_VIEW_TBICONS_AUTO;
+  CheckMenuRadioItem(hmenu,IDM_VIEW_TBICONS_AUTO,IDM_VIEW_TBICONS_LARGE,i,MF_BYCOMMAND);
 
   i = (int)SendMessage(hwndEdit,SCI_GETLEXER,0,0);
   //EnableCmd(hmenu,IDM_VIEW_AUTOCLOSETAGS,(i == SCLEX_HTML || i == SCLEX_XML));
@@ -3693,6 +3782,21 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
       break;
 
 
+    case IDM_VIEW_TBICONS_AUTO:
+    case IDM_VIEW_TBICONS_SMALL:
+    case IDM_VIEW_TBICONS_MEDIUM:
+    case IDM_VIEW_TBICONS_LARGE:
+      {
+        static const int aSize[] = { 0, 16, 24, 32 };
+        int iSize = aSize[LOWORD(wParam) - IDM_VIEW_TBICONS_AUTO];
+        if (iSize != iToolbarIconSize) {
+          iToolbarIconSize = iSize;
+          RecreateBars(hwnd);
+        }
+      }
+      break;
+
+
     case IDM_VIEW_STATUSBAR:
       if (bShowStatusbar) {
         bShowStatusbar = 0;
@@ -5260,6 +5364,10 @@ void LoadSettings()
   bShowToolbar = IniSectionGetInt(pIniSection,L"ShowToolbar",1);
   if (bShowToolbar) bShowToolbar = 1;
 
+  iToolbarIconSize = IniSectionGetInt(pIniSection,L"ToolbarIconSize",0);
+  if (iToolbarIconSize != 16 && iToolbarIconSize != 24 && iToolbarIconSize != 32)
+    iToolbarIconSize = 0;
+
   bShowStatusbar = IniSectionGetInt(pIniSection,L"ShowStatusbar",1);
   if (bShowStatusbar) bShowStatusbar = 1;
 
@@ -5454,6 +5562,7 @@ void SaveSettings(BOOL bSaveSettingsNow)
   Toolbar_GetButtons(hwndToolbar,IDT_FILE_NEW,tchToolbarButtons,COUNTOF(tchToolbarButtons));
   IniSectionSetString(pIniSection,L"ToolbarButtons",tchToolbarButtons);
   IniSectionSetInt(pIniSection,L"ShowToolbar",bShowToolbar);
+  IniSectionSetInt(pIniSection,L"ToolbarIconSize",iToolbarIconSize);
   IniSectionSetInt(pIniSection,L"ShowStatusbar",bShowStatusbar);
   IniSectionSetInt(pIniSection,L"EncodingDlgSizeX",cxEncodingDlg);
   IniSectionSetInt(pIniSection,L"EncodingDlgSizeY",cyEncodingDlg);
