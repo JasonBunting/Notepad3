@@ -3428,8 +3428,8 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
           }
           else {
 
-            lstrcpyA(efrData.szFind,efrData.szFindUTF8);
-            lstrcpyA(efrData.szReplace,efrData.szReplaceUTF8);
+            lstrcpynA(efrData.szFind,efrData.szFindUTF8,COUNTOF(efrData.szFind));
+            lstrcpynA(efrData.szReplace,efrData.szReplaceUTF8,COUNTOF(efrData.szReplace));
           }
         }
         cpLastFind = cp;
