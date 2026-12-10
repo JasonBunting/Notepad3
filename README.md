@@ -104,6 +104,8 @@ Ctrl+W is still word wrap, as in Notepad2.
 
 Settings > Recently Used Tab Order makes Ctrl+Tab move through tabs in the order you last used them, so a quick Ctrl+Tab switches between your two most recent tabs.
 
+Zoom (Ctrl+mouse wheel, Ctrl++, Ctrl+-) belongs to each tab. A new tab starts with the zoom of the tab it was opened from, and each tab's zoom is kept across restarts with the rest of the session.
+
 The full shortcut list and the original feature documentation are in [Notepad3.txt](Notepad3.txt).
 
 ## Building

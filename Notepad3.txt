@@ -54,6 +54,13 @@ Inconsistent Line Endings
   consistent line endings when saving" is turned on.
 
 
+Zoom
+
+  The zoom (Ctrl+mouse wheel) belongs to each tab. A new tab starts with
+  the zoom of the tab it was opened from, and each tab's zoom is kept
+  across restarts with the open tabs.
+
+
 Settings File
 
   If no ini-file is found, it's created at the first start: next to

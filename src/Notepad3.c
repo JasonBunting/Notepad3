@@ -4893,18 +4893,8 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
           break;
 
         case SCN_ZOOM:
-          {
-            int i;
-            int iZoom = (int)SendMessage(hwndEdit,SCI_GETZOOM,0,0);
-            for (i = 0; i < Doc_GetCount(); i++) {
-              HWND hwndOther = Doc_Get(i)->hwndEdit;
-              if (hwndOther != hwndEdit) {
-                SendMessage(hwndOther,SCI_SETZOOM,iZoom,0);
-                UpdateLineNumberWidthEx(hwndOther);
-              }
-            }
-          }
-          UpdateLineNumberWidth();
+          // Each tab has its own zoom, and it's not always the active one
+          UpdateLineNumberWidthEx(((LPNMHDR)lParam)->hwndFrom);
           break;
 
         case SCN_MODIFIED:
@@ -6586,6 +6576,7 @@ DOCUMENT *DocCreate(HWND hwnd)
 
   ApplyDefaultSettings(pDoc);
   ApplyViewSettings(pDoc);
+  // A new tab starts with the zoom of the tab it was opened from
   if (!bFirst)
     SendMessage(pDoc->hwndEdit,SCI_SETZOOM,SendMessage(hwndEdit,SCI_GETZOOM,0,0),0);
 
