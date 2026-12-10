@@ -17,6 +17,16 @@
 #define _DOCUMENT_H_
 
 
+// Size and time of a file, all 0 if it doesn't exist
+typedef struct _filestamp
+{
+  DWORD      dwSizeHigh;
+  DWORD      dwSizeLow;
+  FILETIME   ftWrite;
+
+} FILESTAMP, *LPFILESTAMP;
+
+
 // Requires windows.h, edit.h (FILEVARS) and styles.h (PEDITLEXER)
 typedef struct _document
 {
@@ -50,6 +60,17 @@ typedef struct _document
   BOOL       bRunningWatch;
   BOOL       dwChangeNotifyTime;
   WIN32_FIND_DATA fdCurFile;
+
+  // Session
+  FILESTAMP  fsFile;                  // as last loaded or saved
+  BOOL       bFileDiffers;            // the user kept the text after the file was changed
+  BOOL       bSavePointLost;          // restored with changes, can't be undone
+  BOOL       bEdited;                 // since the backup was written
+  DWORD      dwFirstEdit;
+  DWORD      dwLastEdit;
+  int        iBackup;                 // number of the backup file, 0 if there's none
+  int        iBackupEncoding;         // at the time it was written
+  int        iBackupOriginalEncoding;
 
 } DOCUMENT, *LPDOCUMENT;
 

@@ -67,6 +67,9 @@ extern BOOL bLoadASCIIasUTF8;
 extern int iSrcEncoding;
 extern int iWeakSrcEncoding;
 
+// Load big files without asking, used to restore tabs
+BOOL bNoLoadWarning = FALSE;
+
 
 // Supported Encodings
 WCHAR wchANSI[8] = L"";
@@ -1210,7 +1213,7 @@ BOOL EditLoadFile(
 
   // Check if a warning message should be displayed for large files
   dwFileSizeLimit = IniGetInt(L"Settings2",L"FileLoadWarningMB",1);
-  if (dwFileSizeLimit != 0 && dwFileSizeLimit * 1024 * 1024 < dwFileSize) {
+  if (!bNoLoadWarning && dwFileSizeLimit != 0 && dwFileSizeLimit * 1024 * 1024 < dwFileSize) {
     if (InfoBox(MBYESNO,L"MsgFileSizeWarning",IDS_WARNLOADBIGFILE) != IDYES) {
       CloseHandle(hFile);
       *pbFileTooBig = TRUE;

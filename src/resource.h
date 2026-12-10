@@ -326,6 +326,7 @@
 #define IDM_VIEW_SAVESETTINGS           40443
 #define IDM_VIEW_SAVESETTINGSNOW        40444
 #define IDM_VIEW_RECENTTABORDER         40445
+#define IDM_VIEW_SAVESESSION            40446
 #define IDM_HELP_ABOUT                  40500
 #define IDM_TRAY_RESTORE                40600
 #define IDM_TRAY_EXIT                   40601
@@ -396,6 +397,12 @@
 #define IDS_SETTINGSNOTSAVED            50039
 #define IDS_EXPORT_FAIL                 50040
 #define IDS_ERR_FILEINTAB               50041
+#define IDS_SESSION_NOTE                50042
+#define IDS_SESSION_DAMAGED             50043
+#define IDS_SESSION_UNUSABLE            50044
+#define IDS_SESSION_INCOMPLETE          50045
+#define IDS_SESSION_KEPT                50046
+#define IDS_SESSION_WRITEERR            50047
 #define IDS_CMDLINEHELP                 60000
 
 // Next default values for new objects

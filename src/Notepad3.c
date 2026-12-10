@@ -34,6 +34,7 @@
 #include "styles.h"
 #include "document.h"
 #include "tabs.h"
+#include "session.h"
 #include "dialogs.h"
 #include "helpers.h"
 #include "resource.h"
@@ -313,6 +314,7 @@ void      ApplyViewSettingsToAll();
 void      ApplyStylesToOthers();
 void      InstallFileWatching(DOCUMENT*);
 void      StopFileWatching(DOCUMENT*);
+void      SetChangePending(DOCUMENT*);
 void      SetFileWatchingMode(DOCUMENT*,int);
 
 
@@ -327,6 +329,8 @@ int WINAPI WinMain(HINSTANCE hInstance,HINSTANCE hPrevInst,LPSTR lpCmdLine,int n
   MSG msg;
   HWND hwnd;
   HANDLE hMutex = NULL;
+  BOOL bSeparate;
+  BOOL bIniArg;
   HACCEL hAccMain;
   HACCEL hAccFindReplace;
   INITCOMMONCONTROLSEX icex;
@@ -374,10 +378,13 @@ int WINAPI WinMain(HINSTANCE hInstance,HINSTANCE hPrevInst,LPSTR lpCmdLine,int n
 
   // Command Line, Ini File and Flags
   ParseCommandLine();
+  bSeparate = flagNoReuseWindow;
+  bIniArg = (lstrlen(szIniFile) != 0);
   FindIniFile();
   TestIniFile();
   CreateIniFile();
   LoadFlags();
+  Session_Init(bSeparate,bIniArg);
 
   // set AppUserModelID
   PrivateSetCurrentProcessExplicitAppUserModelID(g_wchAppUserModelID);
@@ -536,6 +543,8 @@ HWND InitInstance(HINSTANCE hInstance,LPSTR pszCmdLine,int nCmdShow)
   RECT rc = { wi.x, wi.y, wi.x+wi.cx, wi.y+wi.cy };
   RECT rc2;
   MONITORINFO mi;
+  WCHAR tchExcerpt[COUNTOF(pCurDoc->szTitleExcerpt)];
+  BOOL bRestored;
 
   HMONITOR hMonitor = MonitorFromRect(&rc,MONITOR_DEFAULTTONEAREST);
   mi.cbSize = sizeof(mi);
@@ -646,6 +655,19 @@ HWND InitInstance(HINSTANCE hInstance,LPSTR pszCmdLine,int nCmdShow)
   // Current file information -- moved in front of ShowWindow()
   FileLoad(TRUE,TRUE,FALSE,FALSE,L"");
 
+  // Tabs of the last session, the files below are opened in addition
+  lstrcpy(tchExcerpt,pCurDoc->szTitleExcerpt);
+  bRestored = Session_Restore();
+
+  // The options aren't meant for a restored tab
+  if (bRestored && !cFileList && !DocIsPristine(pCurDoc) && (lpEncodingArg ||
+        flagSetEncoding || flagSetEOLMode || flagLexerSpecified || lstrlen(tchExcerpt)))
+    DocNew();
+  if (bRestored && !cFileList && lstrlen(tchExcerpt)) {
+    lstrcpy(pCurDoc->szTitleExcerpt,tchExcerpt);
+    UpdateWindowTitle();
+  }
+
   if (!flagStartAsTrayIcon) {
     ShowWindow(hwndMain,nCmdShow);
     UpdateWindow(hwndMain);
@@ -686,6 +708,24 @@ HWND InitInstance(HINSTANCE hInstance,LPSTR pszCmdLine,int nCmdShow)
         }
       }
       LocalFree(lpFileList[i]);
+
+      if (bRestored) {
+        if (bOpened && lstrlen(tchExcerpt)) {
+          lstrcpy(pCurDoc->szTitleExcerpt,tchExcerpt);
+          lstrcpy(tchExcerpt,L"");
+          UpdateWindowTitle();
+        }
+        // Don't convert a restored tab
+        if (bOpened == FILELOAD_ALREADYOPEN || (!bOpened && i == cFileList-1)) {
+          flagSetEncoding = 0;
+          flagSetEOLMode = 0;
+          if (!bOpened && flagLexerSpecified) {
+            LocalFree(lpSchemeArg);
+            lpSchemeArg = NULL;
+            flagLexerSpecified = 0;
+          }
+        }
+      }
 
       if (bOpened) {
         if (flagChangeNotify == 1)
@@ -853,9 +893,19 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
     case WM_DESTROY:
     case WM_ENDSESSION:
+      // Windows isn't shut down, another program has prevented it
+      if (umsg == WM_ENDSESSION && !wParam) {
+        Session_Resume();
+        break;
+      }
       if (!bShutdownOK) {
 
         WINDOWPLACEMENT wndpl;
+
+        // Before the state of the documents is changed below
+        if (Session_IsActive())
+          Session_Flush();
+        Session_Close();
 
         // Terminate file watching
         {
@@ -1214,7 +1264,11 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
 
     case WM_COMMAND:
-      return MsgCommand(hwnd,wParam,lParam);
+      {
+        LRESULT lrv = MsgCommand(hwnd,wParam,lParam);
+        Session_Changed();
+        return(lrv);
+      }
 
 
     case WM_SYSCOMMAND:
@@ -1249,6 +1303,11 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
           if (!pDoc->bChangePending || !IsWindowEnabled(hwnd))
             break;
 
+          // Not another message box on top of this one
+          Session_ShowNote();
+
+          // Until the file is loaded or saved again
+          pDoc->bFileDiffers = TRUE;
           pDoc->bChangePending = FALSE;
           TabBar_Update(pDoc);
 
@@ -1296,9 +1355,20 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
               FileSave(TRUE,FALSE,FALSE,FALSE);
           }
 
-          if (Doc_GetIndex(pDoc) != -1 && !pDoc->bRunningWatch)
-            InstallFileWatching(pDoc);
+          if (Doc_GetIndex(pDoc) != -1) {
+            // Don't tell about the same change again after a restart
+            if (pDoc->bFileDiffers)
+              GetFileStamp(pDoc->szCurFile,&pDoc->fsFile);
+            if (!pDoc->bRunningWatch)
+              InstallFileWatching(pDoc);
+            Session_Changed();
+          }
         }
+        break;
+
+
+      case WM_SESSIONNOTE:
+        Session_ShowNote();
         break;
 
 
@@ -1486,7 +1556,7 @@ LRESULT MsgCreate(HWND hwnd,WPARAM wParam,LPARAM lParam)
     NULL);
 
   SetDlgItemInt(hwnd,IDC_REUSELOCK,GetTickCount(),FALSE);
-  SetProp(hwnd,PROP_NOTEPAD3_TABS,(HANDLE)1);
+  SetProp(hwnd,PROP_NOTEPAD3_TABS,(HANDLE)(INT_PTR)Session_GetWindowKind());
 
   // Menu
   //SetMenuDefaultItem(GetSubMenu(GetMenu(hwnd),0),0);
@@ -1997,6 +2067,8 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
   CheckCmd(hmenu,IDM_VIEW_NOSAVEFINDREPL,bSaveFindReplace);
   CheckCmd(hmenu,IDM_VIEW_SAVEBEFORERUNNINGTOOLS,bSaveBeforeRunningTools);
   CheckCmd(hmenu,IDM_VIEW_RECENTTABORDER,bRecentTabOrder);
+  CheckCmd(hmenu,IDM_VIEW_SAVESESSION,Session_IsActive());
+  EnableCmd(hmenu,IDM_VIEW_SAVESESSION,Session_IsActive() || Session_IsOff());
 
   CheckCmd(hmenu,IDM_VIEW_CHANGENOTIFY,pCurDoc->iFileWatchingMode);
 
@@ -3718,6 +3790,11 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
       break;
 
 
+    case IDM_VIEW_SAVESESSION:
+      Session_Enable(!Session_IsActive());
+      break;
+
+
     case IDM_VIEW_CHANGENOTIFY:
       {
         // The dialog box edits the default, start with the mode of this tab
@@ -3763,6 +3840,9 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
             if (CreateIniFileEx(szIniFile2)) {
               lstrcpy(szIniFile,szIniFile2);
               lstrcpy(szIniFile2,L"");
+              // Otherwise this is saved as soon as it's changed
+              if (Session_IsOff())
+                IniSetInt(L"Settings2",L"SaveSession",0);
             }
             else
               bCreateFailure = TRUE;
@@ -4547,9 +4627,12 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
       if (pnmh->hwndFrom != hwndEdit) {
         DOCUMENT *pDoc = Doc_FromEdit(pnmh->hwndFrom);
         if (pDoc && (pnmh->code == SCN_SAVEPOINTREACHED || pnmh->code == SCN_SAVEPOINTLEFT)) {
-          pDoc->bModified = (pnmh->code == SCN_SAVEPOINTLEFT);
+          pDoc->bModified = (pnmh->code == SCN_SAVEPOINTLEFT || pDoc->bSavePointLost);
           TabBar_Update(pDoc);
+          Session_Changed();
         }
+        else if (pnmh->code == SCN_MODIFIED)
+          Session_DocEdited(pDoc);
         break;
       }
 
@@ -4763,10 +4846,11 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
         case SCN_MODIFIED:
           UpdateLineNumberWidth();
+          Session_DocEdited(pCurDoc);
           break;
 
         case SCN_SAVEPOINTREACHED:
-          pCurDoc->bModified = FALSE;
+          pCurDoc->bModified = pCurDoc->bSavePointLost;
           UpdateWindowTitle();
           break;
 
@@ -6014,6 +6098,7 @@ void UpdateWindowTitle()
     iPathNameFormat,Doc_IsModified(pCurDoc),
     IDS_READONLY,pCurDoc->bReadOnly,pCurDoc->szTitleExcerpt);
   TabBar_Update(pCurDoc);
+  Session_Changed();
 }
 
 
@@ -6558,36 +6643,61 @@ static BOOL DocQuerySave(DOCUMENT *pDoc)
 BOOL DocClose(DOCUMENT *pDoc)
 {
   DOCUMENT *pPrevDoc = pCurDoc;
+  BOOL bBackup;
 
   if (!DocQuerySave(pDoc))
     return(FALSE);
 
+  bBackup = (pDoc->iBackup != 0);
+
   // There's always one tab
   if (Doc_GetCount() == 1)
-    return(FileLoad(TRUE,TRUE,FALSE,FALSE,L""));
+    FileLoad(TRUE,TRUE,FALSE,FALSE,L"");
 
-  if (pDoc == pPrevDoc) {
-    int i = Doc_GetIndex(pDoc);
-    pPrevDoc = Doc_Get((i < Doc_GetCount()-1) ? i+1 : i-1);
+  else {
+    if (pDoc == pPrevDoc) {
+      int i = Doc_GetIndex(pDoc);
+      pPrevDoc = Doc_Get((i < Doc_GetCount()-1) ? i+1 : i-1);
+    }
+    DocActivate(pPrevDoc);
+    DocDestroy(pDoc);
   }
-  DocActivate(pPrevDoc);
-  DocDestroy(pDoc);
+
+  // Don't leave text on disk that was just discarded
+  Session_Changed();
+  if (bBackup)
+    Session_Commit();
   return(TRUE);
 }
 
 
 //=============================================================================
 //
-//  QueryCloseWindow() - Asks to save each modified tab before the window is
-//                       closed, returns FALSE if cancelled
+//  QueryCloseWindow() - Saves the session, or asks to save each modified tab
+//                       before the window is closed, returns FALSE if cancelled
 //
 BOOL QueryCloseWindow()
 {
+  BOOL bModified = FALSE;
   int i;
+
+  if (Session_IsActive()) {
+    EndTabWalk();
+    if (Session_Flush())
+      return(TRUE);
+    for (i = 0; i < Doc_GetCount(); i++) {
+      if (Doc_IsModified(Doc_Get(i)))
+        bModified = TRUE;
+    }
+    if (bModified)
+      Session_WarnFailed();
+  }
+
   for (i = 0; i < Doc_GetCount(); i++) {
     if (!DocQuerySave(Doc_Get(i)))
       return(FALSE);
   }
+  Session_Discard();
   return(TRUE);
 }
 
@@ -6604,6 +6714,7 @@ BOOL FileIO(BOOL fLoad,LPCWSTR psz,BOOL bNoEncDetect,int *ienc,int *ieol,
   WCHAR tch[MAX_PATH+40];
   BOOL fSuccess;
   DWORD dwFileAttributes;
+  FILESTAMP fs;
 
   BeginWaitCursor();
 
@@ -6615,10 +6726,21 @@ BOOL FileIO(BOOL fLoad,LPCWSTR psz,BOOL bNoEncDetect,int *ienc,int *ieol,
   InvalidateRect(hwndStatus,NULL,TRUE);
   UpdateWindow(hwndStatus);
 
-  if (fLoad)
+  if (fLoad) {
+    GetFileStamp(psz,&fs);
     fSuccess = EditLoadFile(hwndEdit,psz,bNoEncDetect,ienc,ieol,pbUnicodeErr,pbFileTooBig);
-  else
+  }
+  else {
     fSuccess = EditSaveFile(hwndEdit,psz,*ienc,pbCancelDataLoss,bSaveCopy);
+    GetFileStamp(psz,&fs);
+  }
+
+  // The text is the same as in the file now
+  if (fSuccess && !bSaveCopy) {
+    pCurDoc->fsFile = fs;
+    pCurDoc->bFileDiffers = FALSE;
+    pCurDoc->bSavePointLost = FALSE;
+  }
 
   dwFileAttributes = GetFileAttributes(psz);
   pCurDoc->bReadOnly = (dwFileAttributes != INVALID_FILE_ATTRIBUTES && dwFileAttributes & FILE_ATTRIBUTE_READONLY);
@@ -6664,6 +6786,8 @@ BOOL FileLoad(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,LPCWSTR lp
     Style_SetLexer(hwndEdit,NULL);
     UpdateLineNumberWidth();
     pCurDoc->bModified = FALSE;
+    pCurDoc->bSavePointLost = FALSE;
+    pCurDoc->bFileDiffers = FALSE;
     pCurDoc->bReadOnly = FALSE;
     pCurDoc->iEOLMode = iLineEndings[iDefaultEOLMode];
     SendMessage(hwndEdit,SCI_SETEOLMODE,iLineEndings[iDefaultEOLMode],0);
@@ -6743,6 +6867,7 @@ BOOL FileLoad(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,LPCWSTR lp
         SendMessage(hwndEdit,SCI_SETCODEPAGE,(pCurDoc->iEncoding == CPI_DEFAULT) ? iDefaultCodePage : SC_CP_UTF8,0);
         pCurDoc->bReadOnly = FALSE;
         EditSetNewText(hwndEdit,"",0);
+        GetFileStamp(szFileName,&pCurDoc->fsFile);
       }
     }
     else
@@ -7183,18 +7308,36 @@ static BOOL IsTabsWindow(HWND hwnd)
          GetProp(hwnd,PROP_NOTEPAD3_TABS) != NULL);
 }
 
+typedef struct _enumreuse
+{
+  HWND hwnd;
+  int iRank;
+} ENUMREUSE;
+
+// Find the best window to reuse, the topmost one if there are several
 BOOL CALLBACK EnumWndProc(HWND hwnd,LPARAM lParam)
 {
-  BOOL bContinue = TRUE;
+  ENUMREUSE *per = (ENUMREUSE*)lParam;
 
   if (IsTabsWindow(hwnd)) {
 
-    *(HWND*)lParam = hwnd;
+    int iRank = IsWindowEnabled(hwnd) ? 4 : 1;
 
-    if (IsWindowEnabled(hwnd))
-      bContinue = FALSE;
+    // A window without a session is no replacement for one that has it
+    if (Session_CanOwn()) {
+      int iKind = (int)(INT_PTR)GetProp(hwnd,PROP_NOTEPAD3_TABS);
+      if (iKind == WINDOW_SEPARATE)
+        return(TRUE);
+      if (iKind == WINDOW_SESSION)
+        iRank++;
+    }
+
+    if (iRank > per->iRank) {
+      per->hwnd = hwnd;
+      per->iRank = iRank;
+    }
   }
-  return(bContinue);
+  return(TRUE);
 }
 
 typedef struct _enumfile
@@ -7298,7 +7441,8 @@ static void ActivateTabsWindow(HWND hwnd)
 // lpFileList contains the files to be opened in a new window
 BOOL ActivatePrevInst()
 {
-  HWND hwndReuse = NULL;
+  ENUMREUSE er = { NULL, 0 };
+  HWND hwndReuse;
   int i;
   int cRemaining = 0;
 
@@ -7306,7 +7450,8 @@ BOOL ActivatePrevInst()
     return(FALSE);
 
   if (!flagNoReuseWindow)
-    EnumWindows(EnumWndProc,(LPARAM)&hwndReuse);
+    EnumWindows(EnumWndProc,(LPARAM)&er);
+  hwndReuse = er.hwnd;
 
   // No files, just activate
   if (cFileList == 0) {
@@ -7645,7 +7790,7 @@ static BOOL IsFileChanged(DOCUMENT *pDoc)
 //  SetChangePending() - The change is reported as soon as the tab is active
 //
 //
-static void SetChangePending(DOCUMENT *pDoc)
+void SetChangePending(DOCUMENT *pDoc)
 {
   CloseFileWatching(pDoc);
   pDoc->bChangePending = TRUE;

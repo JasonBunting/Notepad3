@@ -71,6 +71,7 @@ void   Style_SetDefaultLexer(HWND);
 void   Style_SetHTMLLexer(HWND);
 void   Style_SetXMLLexer(HWND);
 void   Style_SetLexerFromID(HWND,int);
+BOOL   Style_SetLexerFromSection(HWND,LPCWSTR);
 void   Style_SetDefaultFont(HWND);
 void   Style_ToggleUse2ndDefault(HWND);
 BOOL   Style_GetUse2ndDefault(HWND);

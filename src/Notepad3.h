@@ -23,7 +23,8 @@
 //==== Main Window ============================================================
 #define WC_NOTEPAD3 L"Notepad3"
 
-// Window property, tells a window with tabs from the original Notepad2
+// Window property, tells a window with tabs from the original Notepad2.
+// The values are in session.h
 #define PROP_NOTEPAD3_TABS L"Notepad3Tabs"
 
 

@@ -11,7 +11,7 @@ This project is not affiliated with or endorsed by Florian Balmer. It is also un
 | Builds with current Visual Studio, for Win32 and x64 | Done |
 | Tabbed editing | Done |
 | Choice of Ctrl+Tab order: tab-strip order or most recently used | Done |
-| Unsaved tabs survive crashes and OS restarts | Planned |
+| Tabs and unsaved text survive crashes, OS restarts and closing the window | Done |
 | Search across all open tabs, with Find Next and Find All | Planned |
 | Rename the application to Notepad3, with its own version numbers (from 1.0.0) | Done |
 
@@ -19,9 +19,34 @@ This project is not affiliated with or endorsed by Florian Balmer. It is also un
 
 - Each file opens in its own tab. File > New (Ctrl+N) opens a new tab, and opening a file that is already open switches to its tab.
 - Starting the editor again, or opening a file from Explorer, adds a tab to the window that is already running. Alt+N, Alt+0 and the `/n` command-line switch still open a separate window.
-- Closing a modified tab asks to save. Closing the window asks for each modified tab.
+- Closing a modified tab asks to save. Closing the window doesn't, the tabs are back on the next start (see below).
 - A tab whose file changed on disk is marked, and you are asked about it when you switch to that tab.
 - Scheme, encoding, line endings and read-only state belong to each tab. View settings such as zoom, line numbers and scheme styles apply to all tabs.
+
+### Open tabs and unsaved text are kept
+
+The open tabs, including the text of the ones you never saved, are written to disk while you work. They are restored on the next start, whether the window was closed, Windows was restarted or the editor was killed.
+
+- Tab order, active tab, caret, scroll position, scheme, encoding and line endings are restored too. The undo history is not.
+- Restored text is still unsaved: the tab is shown as modified, and your file on disk is only written when you save.
+- If a file was changed or deleted in the meantime and the tab has unsaved changes, the tab is marked and you are asked about it, as for any other file changed on disk.
+- Only one window keeps its tabs. Separate windows (Alt+N, Alt+0, `/n`), `/c`, `/b` and `/f0` don't restore or store anything, and ask to save when they are closed. With `ReuseWindow=0` the first window keeps its tabs.
+- If the tabs can't be written when you close the window, you are told why and asked to save instead.
+
+Text is written 3 seconds after you stop typing, or at the latest every 30 seconds while you keep typing. A crash can lose what was typed since then.
+
+Settings > Keep Tabs and Unsaved Text turns this off and deletes the stored data. Closing the window then asks for each modified tab.
+
+The data is in a folder next to the settings file, with the same name and the extension `.session`, for example `Notepad3.session` beside `Notepad3.ini`. Without a settings file it's created beside the executable, or in `%APPDATA%` if that folder is write-protected. **The unsaved text is stored there unencrypted.** Damaged session data is never deleted, it's moved to `Notepad3.session.damaged-<date>-<time>`.
+
+These values in the `[Settings2]` section of the settings file can be changed:
+
+| Name | Default | Meaning |
+|---|---|---|
+| `SaveSession` | 1 | 0 turns the feature off, same as the menu command |
+| `SessionSaveDelay` | 3000 | Milliseconds without typing before text is written |
+| `SessionLargeFileMB` | 50 | Documents above this size are written less often |
+| `SessionLargeFileDelay` | 60000 | Minimum milliseconds between a change and writing it, for those documents |
 
 ### Shortcuts that changed
 

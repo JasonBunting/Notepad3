@@ -1897,6 +1897,23 @@ void Style_SetLexerFromID(HWND hwnd,int id)
 
 //=============================================================================
 //
+//  Style_SetLexerFromSection() - Exact name of the scheme in the ini file
+//
+BOOL Style_SetLexerFromSection(HWND hwnd,LPCWSTR lpszSection)
+{
+  int i;
+  for (i = 0; i < NUMLEXERS; i++) {
+    if (lstrcmpi(pLexArray[i]->pszName,lpszSection) == 0) {
+      Style_SetLexer(hwnd,pLexArray[i]);
+      return(TRUE);
+    }
+  }
+  return(FALSE);
+}
+
+
+//=============================================================================
+//
 //  Style_ToggleUse2ndDefault()
 //
 void Style_ToggleUse2ndDefault(HWND hwnd)

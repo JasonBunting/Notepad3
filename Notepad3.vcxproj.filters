@@ -51,6 +51,9 @@
     <ClCompile Include="src\Styles.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\Session.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\Tabs.c">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -213,6 +216,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\Styles.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Session.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\Tabs.h">

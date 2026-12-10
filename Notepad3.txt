@@ -522,8 +522,27 @@ New in Version 1.0.01 (released April 15, 2004)
 Installation and Uninstallation
 
   Just put a copy of Notepad3.exe and Notepad3.ini to any directory on
-  your computer. To uninstall Notepad3, simply delete these two files.
+  your computer. To uninstall Notepad3, simply delete these two files,
+  and the folder Notepad3.session that keeps your open tabs.
   Notepad3 does not create any registry entries on your computer.
+
+
+Open Tabs and Unsaved Text
+
+  The open tabs and their unsaved text are kept in the folder
+  Notepad3.session, next to Notepad3.ini, and are restored on the next
+  start. Closing the window doesn't ask to save. Separate windows
+  (Alt+N, Alt+0, /n, /c, /b) and /f0 don't keep anything, and ask to
+  save as usual.
+
+  To turn this off and delete the stored text, use the menu command
+  Settings, Keep Tabs and Unsaved Text.
+
+  [Settings2]
+  SaveSession=1                  0 to turn it off
+  SessionSaveDelay=3000          ms without typing before text is written
+  SessionLargeFileMB=50          Larger documents are written less often
+  SessionLargeFileDelay=60000    ms before changes to them are written
 
 
 Keyboard Shortcuts for Notepad3

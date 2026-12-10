@@ -312,6 +312,7 @@ BEGIN
             MENUITEM "E&xit Notepad3",              IDM_VIEW_ESCEXIT
         END
         MENUITEM "Recently Used Ta&b Order",    IDM_VIEW_RECENTTABORDER
+        MENUITEM "Keep Tabs and Unsaved Text",  IDM_VIEW_SAVESESSION
         MENUITEM "Sa&ve Before Running Tools",  IDM_VIEW_SAVEBEFORERUNNINGTOOLS
 
         MENUITEM "Remember Recent F&iles",      IDM_VIEW_NOSAVERECENT
@@ -1529,6 +1530,12 @@ BEGIN
     IDS_SETTINGSNOTSAVED    "No existing configuration file was found.\nTo keep your style modifications, save settings now (F7) or go back to scheme configuration (Ctrl+F12) and export your styles."
     IDS_EXPORT_FAIL         "Error exporting style settings to ""%s""."
     IDS_ERR_FILEINTAB       """%s"" is already open in another tab."
+    IDS_SESSION_NOTE        "%s"
+    IDS_SESSION_DAMAGED     "The list of open tabs is damaged and could not be restored. The unsaved text was kept in:\n%s"
+    IDS_SESSION_UNUSABLE    "The previous tabs could not be restored completely, and this window will not keep its tabs. The unsaved text is still in:\n%s"
+    IDS_SESSION_INCOMPLETE  "These tabs could not be restored, or only without their unsaved changes:%s"
+    IDS_SESSION_KEPT        "The previous session data was kept in:\n%s"
+    IDS_SESSION_WRITEERR    "The open tabs could not be kept for the next start, you can save your changes now.\nError writing to:\n%s"
 END
 
 STRINGTABLE
