@@ -27,6 +27,13 @@ typedef struct _filestamp
 } FILESTAMP, *LPFILESTAMP;
 
 
+// Line breaks found in the text
+#define EOLS_UNKNOWN 0  // has to be checked again
+#define EOLS_NONE    1
+#define EOLS_MIXED   2
+#define EOLS_SINGLE  3  // + SC_EOL_..., all of this type
+
+
 // Requires windows.h, edit.h (FILEVARS) and styles.h (PEDITLEXER)
 typedef struct _document
 {
@@ -41,6 +48,12 @@ typedef struct _document
   int        iEncoding;
   int        iOriginalEncoding;
   int        iEOLMode;
+
+  // Line endings
+  int        iEOLsFound;              // EOLS_..., use Doc_HasMixedEOLs()
+  BOOL       bAskEOLs;                // ask if inconsistent, as soon as the tab is active
+  BOOL       bKeepEOLs;               // the user wants to leave them inconsistent
+  BOOL       bEOLsChosen;             // the user chose iEOLMode for inconsistent ones
 
   // File variables, and the effective settings after applying them.
   // The saved defaults are the global variables with the suffix G.

@@ -27,6 +27,9 @@
 // The values are in session.h
 #define PROP_NOTEPAD3_TABS L"Notepad3Tabs"
 
+// Set while the question about line endings is open, files are still accepted
+#define PROP_NOTEPAD3_ASKEOLS L"Notepad3AskEOLs"
+
 
 //==== Data Type for WM_COPYDATA ==============================================
 #define DATA_NOTEPAD3_PARAMS 0xFB10
@@ -89,6 +92,11 @@ typedef struct np3params {
 //#define WM_CHANGENOTIFYCLEAR WM_USER+2
 
 
+//==== Inconsistent Line Endings ==============================================
+#define ID_ASKEOLSTIMER 0xA003
+#define ASKEOLSDELAY    100
+
+
 //==== Callback Message from System Tray ======================================
 #define WM_TRAYMESSAGE WM_USER
 
@@ -112,6 +120,7 @@ void ShowNotifyIcon(HWND,BOOL);
 void SetNotifyIconTitle(HWND);
 void CALLBACK WatchTimerProc(HWND,UINT,UINT_PTR,DWORD);
 void CALLBACK PasteBoardTimer(HWND,UINT,UINT_PTR,DWORD);
+void CALLBACK AskEOLsTimer(HWND,UINT,UINT_PTR,DWORD);
 
 
 void LoadSettings();

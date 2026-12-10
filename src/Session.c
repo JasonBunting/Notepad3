@@ -77,6 +77,7 @@ extern int   flagPasteBoard;
 BOOL DocNew();
 BOOL DocIsPristine(const DOCUMENT*);
 void DocActivate(DOCUMENT*);
+void SetAskEOLs(DOCUMENT*);
 void DocDestroy(DOCUMENT*);
 void InstallFileWatching(DOCUMENT*);
 void SetChangePending(DOCUMENT*);
@@ -675,6 +676,8 @@ static LPWSTR Session_BuildManifest()
     p = Session_AddInt(p,L"Encoding",iEncoding);
     p = Session_AddInt(p,L"OriginalEncoding",iOriginalEncoding);
     p = Session_AddInt(p,L"EOLMode",pDoc->iEOLMode);
+    if (pDoc->bKeepEOLs)
+      p = Session_AddInt(p,L"KeepEOLs",1);
     p = Session_AddString(p,L"Scheme",pDoc->pLexCurrent->pszName);
     p = Session_AddInt(p,L"ReadOnly",pDoc->bReadOnly ? 1 : 0);
     p = Session_AddInt(p,L"Caret",(int)SendMessage(hwnd,SCI_GETCURRENTPOS,0,0));
@@ -1019,6 +1022,10 @@ static BOOL Session_RestoreTab(LPCWSTR lpSection,BOOL *pbComplete,BOOL *pbUnread
   SetDlgItemText(hwndMain,IDC_FILENAME,tchFile);
   IniSectionGetString(lpSection,L"TitleExcerpt",L"",pDoc->szTitleExcerpt,COUNTOF(pDoc->szTitleExcerpt));
   SendMessage(hwndEdit,SCI_SETEOLMODE,pDoc->iEOLMode,0);
+
+  pDoc->bKeepEOLs = IniSectionGetInt(lpSection,L"KeepEOLs",0) ? TRUE : FALSE;
+  if (!pDoc->bKeepEOLs)
+    SetAskEOLs(pDoc);
 
   IniSectionGetString(lpSection,L"Scheme",L"",tch,COUNTOF(tch));
   if (!Style_SetLexerFromSection(hwndEdit,tch))

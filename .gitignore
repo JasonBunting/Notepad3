@@ -14,8 +14,3 @@ ipch/
 
 # MSBuild logs
 *.binlog
-
-# clangd: compilation database written by tools\gen-compile-commands.ps1
-# (absolute paths), and clangd's index cache
-/compile_commands.json
-/.cache/

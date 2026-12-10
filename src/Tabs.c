@@ -146,6 +146,61 @@ BOOL Doc_IsModified(const DOCUMENT *pDoc)
 
 //=============================================================================
 //
+//  Doc_HasMixedEOLs() - The text is only scanned if necessary
+//
+BOOL Doc_HasMixedEOLs(DOCUMENT *pDoc)
+{
+  if (pDoc->iEOLsFound == EOLS_UNKNOWN) {
+    DWORD cbText = (DWORD)SendMessage(pDoc->hwndEdit,SCI_GETLENGTH,0,0);
+    pDoc->iEOLsFound = EditScanEOLs(
+      (const char*)SendMessage(pDoc->hwndEdit,SCI_GETCHARACTERPOINTER,0,0),cbText);
+  }
+  return(pDoc->iEOLsFound == EOLS_MIXED);
+}
+
+
+//=============================================================================
+//
+//  Doc_TrackEOLs() - For SCN_MODIFIED, decides if the text must be scanned again
+//
+void Doc_TrackEOLs(DOCUMENT *pDoc,const struct SCNotification *scn)
+{
+  BOOL bInserted = (scn->modificationType & SC_MOD_INSERTTEXT) != 0;
+  const char *lpText = scn->text;
+  int cbText = scn->length;
+  int iFound;
+  char chPrev, chNext;
+
+  if (pDoc->iEOLsFound == EOLS_UNKNOWN)
+    return;
+
+  // No text if undo is turned off
+  if (!lpText || cbText <= 0) {
+    pDoc->iEOLsFound = EOLS_UNKNOWN;
+    return;
+  }
+
+  // A CR+LF pair was, or is now, split or joined
+  chPrev = (char)SendMessage(pDoc->hwndEdit,SCI_GETCHARAT,scn->position-1,0);
+  chNext = (char)SendMessage(pDoc->hwndEdit,SCI_GETCHARAT,
+                   scn->position + (bInserted ? cbText : 0),0);
+  if ((chPrev == '\r' && (chNext == '\n' || lpText[0] == '\n')) ||
+      (chNext == '\n' && lpText[cbText-1] == '\r')) {
+    pDoc->iEOLsFound = EOLS_UNKNOWN;
+    return;
+  }
+
+  // Inserted text can only make them inconsistent, and deleted text consistent
+  if (bInserted != (pDoc->iEOLsFound == EOLS_MIXED)) {
+    iFound = EditScanEOLs(lpText,cbText);
+    if (iFound != EOLS_NONE && iFound != pDoc->iEOLsFound)
+      pDoc->iEOLsFound = EOLS_UNKNOWN;
+  }
+}
+
+
+//=============================================================================
+//
 //  TabBar_GetLabel()
 //
 static void TabBar_GetLabel(const DOCUMENT *pDoc,LPWSTR lpszLabel,int cchLabel)

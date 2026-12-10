@@ -315,6 +315,8 @@ void      ApplyStylesToOthers();
 void      InstallFileWatching(DOCUMENT*);
 void      StopFileWatching(DOCUMENT*);
 void      SetChangePending(DOCUMENT*);
+void      SetAskEOLs(DOCUMENT*);
+void      AskEOLs(DOCUMENT*,BOOL);
 void      SetFileWatchingMode(DOCUMENT*,int);
 
 
@@ -1094,8 +1096,9 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
         if (pcds->dwData == DATA_NOTEPAD3_HASFILE)
           return(Doc_FromFile((LPCWSTR)pcds->lpData) != NULL);
 
-        // Don't switch tabs behind an open dialog box
-        if (!IsWindowEnabled(hwnd))
+        // Don't switch tabs behind an open dialog box, only the question about
+        // line endings is asked again as soon as its tab is active
+        if (!IsWindowEnabled(hwnd) && !(GetProp(hwnd,PROP_NOTEPAD3_ASKEOLS) && LineEndingsDlg_Postpone()))
           return FALSE;
 
         // Reset Change Notify
@@ -1325,9 +1328,15 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
               int iDocTopLine = (int)SendMessage(hwndEdit,SCI_DOCLINEFROMVISIBLE,(WPARAM)iVisTopLine,0);
               int iXOffset    = (int)SendMessage(hwndEdit,SCI_GETXOFFSET,0,0);
               BOOL bIsTail    = (iCurPos == iAnchorPos) && (iCurPos == SendMessage(hwndEdit,SCI_GETLENGTH,0,0));
+              BOOL bAutoReload = (pDoc->iFileWatchingMode == 2 && !Doc_IsModified(pDoc));
+              BOOL bAskEOLs    = pDoc->bAskEOLs;
 
               iWeakSrcEncoding = pCurDoc->iEncoding;
               if (FileLoad(TRUE,FALSE,TRUE,FALSE,pCurDoc->szCurFile)) {
+
+                // The user didn't ask for this
+                if (bAutoReload)
+                  pDoc->bAskEOLs = bAskEOLs;
 
                 if (bIsTail && pDoc->iFileWatchingMode == 2) {
                   EditJumpTo(hwndEdit,-1,0);
@@ -2613,6 +2622,8 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
     case IDM_LINEENDINGS_CR:
       {
         int iNewEOLMode = iLineEndings[LOWORD(wParam)-IDM_LINEENDINGS_CRLF];
+        if (Doc_HasMixedEOLs(pCurDoc))
+          pCurDoc->bEOLsChosen = TRUE;
         pCurDoc->iEOLMode = iNewEOLMode;
         SendMessage(hwndEdit,SCI_SETEOLMODE,pCurDoc->iEOLMode,0);
         SendMessage(hwndEdit,SCI_CONVERTEOLS,pCurDoc->iEOLMode,0);
@@ -4626,6 +4637,8 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
       // Only track the modified state of background tabs
       if (pnmh->hwndFrom != hwndEdit) {
         DOCUMENT *pDoc = Doc_FromEdit(pnmh->hwndFrom);
+        if (pDoc && pnmh->code == SCN_MODIFIED)
+          Doc_TrackEOLs(pDoc,scn);
         if (pDoc && (pnmh->code == SCN_SAVEPOINTREACHED || pnmh->code == SCN_SAVEPOINTLEFT)) {
           pDoc->bModified = (pnmh->code == SCN_SAVEPOINTLEFT || pDoc->bSavePointLost);
           TabBar_Update(pDoc);
@@ -4845,6 +4858,7 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
           break;
 
         case SCN_MODIFIED:
+          Doc_TrackEOLs(pCurDoc,scn);
           UpdateLineNumberWidth();
           Session_DocEdited(pCurDoc);
           break;
@@ -4913,6 +4927,10 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
             switch (pnmm->dwItemSpec)
             {
               case STATUS_EOLMODE:
+                if (Doc_HasMixedEOLs(pCurDoc)) {
+                  AskEOLs(pCurDoc,TRUE);
+                  return TRUE;
+                }
                 SendMessage(hwndEdit,SCI_CONVERTEOLS,SendMessage(hwndEdit,SCI_GETEOLMODE,0,0),0);
                 EditFixPositions(hwndEdit);
                 return TRUE;
@@ -6214,7 +6232,9 @@ void UpdateStatusbar()
 
   Encoding_GetLabel(pCurDoc->iEncoding);
 
-  if (pCurDoc->iEOLMode == SC_EOL_CR)
+  if (Doc_HasMixedEOLs(pCurDoc))
+    lstrcpy(tchEOLMode,L"Mixed");
+  else if (pCurDoc->iEOLMode == SC_EOL_CR)
     lstrcpy(tchEOLMode,L"CR");
   else if (pCurDoc->iEOLMode == SC_EOL_LF)
     lstrcpy(tchEOLMode,L"LF");
@@ -6539,6 +6559,9 @@ static void DocSwitch(DOCUMENT *pDoc)
   // The file was changed while the tab was in the background
   if (pDoc->bChangePending)
     PostMessage(hwndMain,WM_CHANGENOTIFY,0,0);
+
+  if (pDoc->bAskEOLs)
+    SetAskEOLs(pDoc);
 }
 
 
@@ -6789,6 +6812,9 @@ BOOL FileLoad(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,LPCWSTR lp
     pCurDoc->bSavePointLost = FALSE;
     pCurDoc->bFileDiffers = FALSE;
     pCurDoc->bReadOnly = FALSE;
+    pCurDoc->bAskEOLs = FALSE;
+    pCurDoc->bKeepEOLs = FALSE;
+    pCurDoc->bEOLsChosen = FALSE;
     pCurDoc->iEOLMode = iLineEndings[iDefaultEOLMode];
     SendMessage(hwndEdit,SCI_SETEOLMODE,iLineEndings[iDefaultEOLMode],0);
     pCurDoc->iEncoding = iDefaultEncoding;
@@ -6913,6 +6939,12 @@ BOOL FileLoad(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,LPCWSTR lp
       pCurDoc->iFileWatchingMode = bResetFileWatching ? 0 : iFileWatchingMode;
     InstallFileWatching(pCurDoc);
 
+    pCurDoc->bEOLsChosen = FALSE;
+    if (!bReload)
+      pCurDoc->bKeepEOLs = FALSE;
+    if (!pCurDoc->bKeepEOLs)
+      SetAskEOLs(pCurDoc);
+
     // the .LOG feature ...
     if (SendMessage(hwndEdit,SCI_GETLENGTH,0,0) >= 4) {
       char tchLog[5] = "";
@@ -7001,6 +7033,10 @@ BOOL FileSave(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy)
         return FALSE;
     }
   }
+
+  // Never convert inconsistent line endings if the user didn't choose to
+  if (bFixLineEndings && !pCurDoc->bKeepEOLs && !pCurDoc->bEOLsChosen && Doc_HasMixedEOLs(pCurDoc))
+    AskEOLs(pCurDoc,TRUE);
 
   // Save As...
   if (bSaveAs || bSaveCopy || lstrlen(pCurDoc->szCurFile) == 0)
@@ -7308,6 +7344,12 @@ static BOOL IsTabsWindow(HWND hwnd)
          GetProp(hwnd,PROP_NOTEPAD3_TABS) != NULL);
 }
 
+// Can files be sent to the window?
+static BOOL IsWindowReady(HWND hwnd)
+{
+  return(IsWindowEnabled(hwnd) || GetProp(hwnd,PROP_NOTEPAD3_ASKEOLS) != NULL);
+}
+
 typedef struct _enumreuse
 {
   HWND hwnd;
@@ -7321,7 +7363,7 @@ BOOL CALLBACK EnumWndProc(HWND hwnd,LPARAM lParam)
 
   if (IsTabsWindow(hwnd)) {
 
-    int iRank = IsWindowEnabled(hwnd) ? 4 : 1;
+    int iRank = IsWindowReady(hwnd) ? 4 : 1;
 
     // A window without a session is no replacement for one that has it
     if (Session_CanOwn()) {
@@ -7478,7 +7520,7 @@ BOOL ActivatePrevInst()
 
       BOOL bSent = FALSE;
 
-      if (IsWindowEnabled(hwnd)) {
+      if (IsWindowReady(hwnd)) {
         ActivateTabsWindow(hwnd);
         bSent = SendFileToWindow(hwnd,lpFileList[i]);
       }
@@ -7863,6 +7905,100 @@ void CALLBACK WatchTimerProc(HWND hwnd,UINT uMsg,UINT_PTR idEvent,DWORD dwTime)
 
   if (pCurDoc->bChangePending)
     SendMessage(hwndMain,WM_CHANGENOTIFY,0,0);
+}
+
+
+//=============================================================================
+//
+//  SetAskEOLs() - If the line endings are inconsistent, the user is asked
+//                 about them as soon as the tab is active
+//
+void SetAskEOLs(DOCUMENT *pDoc)
+{
+  pDoc->bAskEOLs = TRUE;
+  SetTimer(hwndMain,ID_ASKEOLSTIMER,ASKEOLSDELAY,AskEOLsTimer);
+}
+
+
+//=============================================================================
+//
+//  AskEOLs() - bAlways is FALSE for the question that is asked only once
+//
+void AskEOLs(DOCUMENT *pDoc,BOOL bAlways)
+{
+  WCHAR tch[COUNTOF(pDoc->szCurFile)];
+  int iEOLMode;
+  int iDefault = 0;
+  int iResult;
+
+  if (!bAlways) {
+    if (!pDoc->bAskEOLs)
+      return;
+    pDoc->bAskEOLs = FALSE;
+    if (pDoc->bKeepEOLs || pDoc->bReadOnly || !Doc_HasMixedEOLs(pDoc))
+      return;
+  }
+
+  if (lstrlen(pDoc->szCurFile))
+    lstrcpy(tch,pDoc->szCurFile);
+  else
+    GetString(IDS_UNTITLED,tch,COUNTOF(tch));
+
+  // Not always the mode of the document, which isn't reset if a conversion is undone
+  iEOLMode = EditDetectEOLMode(pDoc->hwndEdit,
+    (char*)SendMessage(pDoc->hwndEdit,SCI_GETCHARACTERPOINTER,0,0),
+    (DWORD)SendMessage(pDoc->hwndEdit,SCI_GETLENGTH,0,0));
+  while (iDefault < 2 && iLineEndings[iDefault] != iEOLMode)
+    iDefault++;
+
+  iResult = LineEndingsDlg(hwndMain,tch,iDefault);
+
+  if (Doc_GetIndex(pDoc) == -1)
+    return;
+
+  if (iResult == LINEENDINGS_POSTPONE) {
+    if (!bAlways)
+      SetAskEOLs(pDoc);
+  }
+  else if (iResult == LINEENDINGS_KEEP) {
+    pDoc->bAskEOLs = FALSE;
+    pDoc->bKeepEOLs = TRUE;
+    Session_Changed();
+  }
+  else if (pDoc == pCurDoc) {
+    pDoc->bAskEOLs = FALSE;
+    SendMessage(hwndMain,WM_COMMAND,MAKELONG(IDM_LINEENDINGS_CRLF+iResult,1),0);
+  }
+}
+
+
+//=============================================================================
+//
+//  AskEOLsTimer() - Runs until the question can be asked
+//
+void CALLBACK AskEOLsTimer(HWND hwnd,UINT uMsg,UINT_PTR idEvent,DWORD dwTime)
+{
+  DOCUMENT *pDoc = pCurDoc;
+
+  if (pDoc->bAskEOLs) {
+
+    // First comes the question about a changed file, its text may be replaced.
+    // Don't interrupt a walk through the tabs, or a mouse or menu action.
+    // GetKeyState() doesn't notice a button released in another window.
+    if (pDoc->bChangePending || bTabWalk || GetCapture() ||
+        GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) < 0 ||
+        !IsWindowEnabled(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd))
+      return;
+  }
+
+  KillTimer(hwnd,ID_ASKEOLSTIMER);
+
+  if (pDoc->bAskEOLs) {
+    // Other files may arrive in the meantime
+    SetProp(hwnd,PROP_NOTEPAD3_ASKEOLS,(HANDLE)1);
+    AskEOLs(pDoc,FALSE);
+    RemoveProp(hwnd,PROP_NOTEPAD3_ASKEOLS);
+  }
 }
 
 

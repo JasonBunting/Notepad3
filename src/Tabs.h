@@ -33,6 +33,10 @@ DOCUMENT *Doc_FromEdit(HWND);
 DOCUMENT *Doc_FromFile(LPCWSTR);
 BOOL      Doc_IsModified(const DOCUMENT*);
 
+// Inconsistent line endings
+BOOL      Doc_HasMixedEOLs(DOCUMENT*);
+void      Doc_TrackEOLs(DOCUMENT*,const struct SCNotification*);
+
 // Activation history, 0 is the most recently active document
 DOCUMENT *Doc_GetRecent(int);
 int       Doc_GetRecentIndex(const DOCUMENT*);

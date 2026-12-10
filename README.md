@@ -12,6 +12,7 @@ This project is not affiliated with or endorsed by Florian Balmer. It is also un
 | Tabbed editing | Done |
 | Choice of Ctrl+Tab order: tab-strip order or most recently used | Done |
 | Tabs and unsaved text survive crashes, OS restarts and closing the window | Done |
+| Asks how to normalize files with inconsistent line endings | Done |
 | Search across all open tabs, with Find Next and Find All | Planned |
 | Rename the application to Notepad3, with its own version numbers (from 1.0.0) | Done |
 
@@ -48,6 +49,16 @@ These values in the `[Settings2]` section of the settings file can be changed:
 | `SessionLargeFileMB` | 50 | Documents above this size are written less often |
 | `SessionLargeFileDelay` | 60000 | Minimum milliseconds between a change and writing it, for those documents |
 
+### Inconsistent line endings
+
+If a file contains more than one kind of line ending, you are asked which one to use: Windows (CR+LF), Unix (LF), Mac (CR), or leave it as it is.
+
+- Each tab is asked about when you first switch to it, so opening several files or restoring tabs never stacks questions. If the file was also changed on disk, that question comes first.
+- Converting changes the text only, as one undo step. Your file is written when you save.
+- The status bar shows `Mixed` instead of the line ending type while the line endings are inconsistent. Click it to get the question again.
+- A file you leave as it is keeps its line endings when you save, for as long as its tab is open, also after a restart. The option "Ensure consistent line endings when saving" (File > Line Endings > Default) doesn't apply to it.
+- Read-only files, and files reloaded automatically, only show `Mixed`, as does text that becomes inconsistent while you edit. With the option above, you are asked when you save it.
+
 ### Shortcuts that changed
 
 | Shortcut | Notepad2 4.2.25 | This fork |
@@ -76,16 +87,6 @@ msbuild Notepad3.sln -p:Configuration=Release -p:Platform=x64
 Configurations are `Debug` and `Release`, for `x64` only; there is no 32-bit build. Output goes to `build\bin\x64\<Configuration>\Notepad3.exe`.
 
 Release builds link the Visual C++ runtime dynamically, so the executable needs the Visual C++ Redistributable on the machine it runs on.
-
-### Code navigation with clangd
-
-MSBuild does not write a compilation database, so a script generates one from `Notepad3.vcxproj`:
-
-```powershell
-pwsh tools\gen-compile-commands.ps1
-```
-
-This writes `compile_commands.json` to the repository root (ignored by git, since it contains absolute paths). Rerun it after adding or removing source files or changing the project's include directories or definitions. It defaults to `Debug`; pass `-Configuration Release` to change that.
 
 ## Settings file
 

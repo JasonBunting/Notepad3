@@ -41,6 +41,19 @@ Features
   - Mostly adjustable
 
 
+Inconsistent Line Endings
+
+  If a file contains more than one kind of line ending, Notepad3 asks
+  how to normalize it as soon as its tab is active: Windows (CR+LF),
+  Unix (LF), Mac (CR), or leave it as it is. The file is not written
+  until you save it, and the conversion can be undone.
+
+  The status bar shows "Mixed" as long as the line endings are
+  inconsistent, click there to be asked again. A file that is left as
+  it is keeps its line endings on saving, even if the option "Ensure
+  consistent line endings when saving" is turned on.
+
+
 New in Version 4.2.25 (released May 06, 2011)
 
   - "Align Lines" with several options (Alt+J)

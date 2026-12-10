@@ -44,6 +44,10 @@ BOOL SelectDefEncodingDlg(HWND,int *);
 BOOL SelectEncodingDlg(HWND,int *);
 BOOL RecodeDlg(HWND,int *);
 BOOL SelectDefLineEndingDlg(HWND,int *);
+int  LineEndingsDlg(HWND,LPCWSTR,int);
+BOOL LineEndingsDlg_Postpone();
+#define LINEENDINGS_KEEP     -1  // returned by LineEndingsDlg()
+#define LINEENDINGS_POSTPONE -2
 INT_PTR InfoBox(int,LPCWSTR,int,...);
 
 

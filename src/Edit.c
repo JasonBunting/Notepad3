@@ -25,6 +25,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <limits.h>
+#include <emmintrin.h>
 #include "scintilla.h"
 #include "scilexer.h"
 #include "notepad3.h"
@@ -286,6 +287,7 @@ extern BOOL bFreezeAppTitle;
 void EditSetNewText(HWND hwnd,char* lpstrText,DWORD cbText)
 {
   bFreezeAppTitle = TRUE;
+  pCurDoc->iEOLsFound = EOLS_UNKNOWN;
 
   if (SendMessage(hwnd,SCI_GETREADONLY,0,0))
     SendMessage(hwnd,SCI_SETREADONLY,FALSE,0);
@@ -603,20 +605,82 @@ int EditDetectEOLMode(HWND hwnd,char* lpData,DWORD cbData)
 {
   int iEOLMode = iLineEndings[iDefaultEOLMode];
   char *cp = (char*)lpData;
+  char *pEnd = cp + cbData;
 
   if (!cp)
     return (iEOLMode);
 
-  while (*cp && (*cp != '\x0D' && *cp != '\x0A')) cp++;
+  // The text may contain NUL bytes
+  while (cp < pEnd && *cp != '\x0D' && *cp != '\x0A') cp++;
 
-  if (*cp == '\x0D' && *(cp+1) == '\x0A')
-    iEOLMode = SC_EOL_CRLF;
-  else if (*cp == '\x0D' && *(cp+1) != '\x0A')
-    iEOLMode = SC_EOL_CR;
-  else if (*cp == '\x0A')
-    iEOLMode = SC_EOL_LF;
+  if (cp < pEnd) {
+    if (*cp == '\x0A')
+      iEOLMode = SC_EOL_LF;
+    else if (cp+1 < pEnd && *(cp+1) == '\x0A')
+      iEOLMode = SC_EOL_CRLF;
+    else
+      iEOLMode = SC_EOL_CR;
+  }
 
   return (iEOLMode);
+}
+
+
+//=============================================================================
+//
+//  EditScanEOLs() - Returns EOLS_NONE, EOLS_MIXED or EOLS_SINGLE + SC_EOL_...
+//
+//  Stops at the first line break that differs from the first one. In all
+//  code pages used by the editor, CR and LF bytes are always line breaks.
+//  Checks 16 bytes at once, this runs for every file that is loaded.
+//
+int EditScanEOLs(const char* lpData,DWORD cbData)
+{
+  const __m128i mCR = _mm_set1_epi8('\x0D');
+  const __m128i mLF = _mm_set1_epi8('\x0A');
+  const char *cp = lpData;
+  const char *pEnd = lpData + cbData;
+  int iEOLMode;
+  int iPrevCR = 0; // last byte was a CR
+
+  // Find the first line break
+  for (; pEnd - cp >= 16; cp += 16) {
+    __m128i m = _mm_loadu_si128((const __m128i*)cp);
+    if (_mm_movemask_epi8(_mm_or_si128(_mm_cmpeq_epi8(m,mCR),_mm_cmpeq_epi8(m,mLF))))
+      break;
+  }
+  while (cp < pEnd && *cp != '\x0D' && *cp != '\x0A') cp++;
+
+  if (cp == pEnd)
+    return (EOLS_NONE);
+  else if (*cp == '\x0A')
+    iEOLMode = SC_EOL_LF;
+  else if (cp+1 < pEnd && *(cp+1) == '\x0A')
+    iEOLMode = SC_EOL_CRLF;
+  else
+    iEOLMode = SC_EOL_CR;
+
+  // There must be no CR, or no LF, or each LF must follow a CR and vice versa
+  for (; pEnd - cp >= 16; cp += 16) {
+    __m128i m = _mm_loadu_si128((const __m128i*)cp);
+    int iCR = _mm_movemask_epi8(_mm_cmpeq_epi8(m,mCR));
+    int iLF = _mm_movemask_epi8(_mm_cmpeq_epi8(m,mLF));
+    if (iEOLMode == SC_EOL_LF ? iCR : iEOLMode == SC_EOL_CR ? iLF :
+          iLF != (((iCR << 1) | iPrevCR) & 0xFFFF))
+      return (EOLS_MIXED);
+    iPrevCR = (iCR >> 15) & 1;
+  }
+  for (; cp < pEnd; cp++) {
+    int iCR = (*cp == '\x0D');
+    int iLF = (*cp == '\x0A');
+    if (iEOLMode == SC_EOL_LF ? iCR : iEOLMode == SC_EOL_CR ? iLF : iLF != iPrevCR)
+      return (EOLS_MIXED);
+    iPrevCR = iCR;
+  }
+  if (iEOLMode == SC_EOL_CRLF && iPrevCR)
+    return (EOLS_MIXED);
+
+  return (EOLS_SINGLE + iEOLMode);
 }
 
 
@@ -1452,7 +1516,7 @@ BOOL EditSaveFile(
     return FALSE;
 
   // ensure consistent line endings
-  if (bFixLineEndings) {
+  if (bFixLineEndings && !pCurDoc->bKeepEOLs) {
     SendMessage(hwnd,SCI_CONVERTEOLS,SendMessage(hwnd,SCI_GETEOLMODE,0,0),0);
     EditFixPositions(hwnd);
   }

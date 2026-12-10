@@ -2226,6 +2226,102 @@ BOOL SelectDefLineEndingDlg(HWND hwnd,int *iOption)
 
 //=============================================================================
 //
+//  LineEndingsDlgProc()
+//
+//  Controls: 103 Button CR+LF
+//            104 Button LF
+//            105 Button CR
+//
+typedef struct _lineendingsdlg {
+  LPCWSTR lpszFile;
+  int     iDefault;
+} LINEENDINGSDLG, *LPLINEENDINGSDLG;
+
+static HWND hwndLineEndingsDlg = NULL;
+
+static INT_PTR CALLBACK LineEndingsDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+{
+  switch(umsg)
+  {
+    case WM_INITDIALOG:
+      {
+        LPLINEENDINGSDLG lpled = (LPLINEENDINGSDLG)lParam;
+
+        hwndLineEndingsDlg = hwnd;
+        SendDlgItemMessage(hwnd,IDC_INFOBOXICON,STM_SETICON,
+          (WPARAM)LoadIcon(NULL,IDI_EXCLAMATION),0);
+        SetDlgItemText(hwnd,IDC_INFOBOXTEXT,lpled->lpszFile);
+        CenterDlgInParent(hwnd);
+
+        SendMessage(hwnd,DM_SETDEFID,103+lpled->iDefault,0);
+        SetFocus(GetDlgItem(hwnd,103+lpled->iDefault));
+      }
+      return FALSE;
+
+    case WM_DESTROY:
+      hwndLineEndingsDlg = NULL;
+      return FALSE;
+
+    case WM_COMMAND:
+      switch(LOWORD(wParam))
+      {
+        case 103:
+        case 104:
+        case 105:
+          EndDialog(hwnd,LOWORD(wParam)-103);
+          break;
+
+        case IDCANCEL:
+          EndDialog(hwnd,LINEENDINGS_KEEP);
+          break;
+      }
+      return TRUE;
+  }
+  return FALSE;
+}
+
+
+//=============================================================================
+//
+//  LineEndingsDlg() - Returns 0 to 2 for CR+LF, LF and CR, or LINEENDINGS_...
+//
+int LineEndingsDlg(HWND hwnd,LPCWSTR lpszFile,int iDefault)
+{
+
+  LINEENDINGSDLG led;
+  INT_PTR iResult;
+
+  led.lpszFile = lpszFile;
+  led.iDefault = iDefault;
+
+  MessageBeep(MB_ICONEXCLAMATION);
+
+  iResult = ThemedDialogBoxParam(
+              g_hInstance,
+              MAKEINTRESOURCE(IDD_LINEENDINGS),
+              hwnd,
+              LineEndingsDlgProc,
+              (LPARAM)&led);
+
+  return (iResult >= 0 && iResult <= 2) ? (int)iResult :
+           (iResult == LINEENDINGS_POSTPONE) ? LINEENDINGS_POSTPONE : LINEENDINGS_KEEP;
+
+}
+
+
+//=============================================================================
+//
+//  LineEndingsDlg_Postpone() - Closes the dialog box without an answer
+//
+BOOL LineEndingsDlg_Postpone()
+{
+  return (hwndLineEndingsDlg && IsWindowEnabled(hwndLineEndingsDlg) &&
+          EndDialog(hwndLineEndingsDlg,LINEENDINGS_POSTPONE));
+}
+
+
+//=============================================================================
+//
 //  InfoBoxDlgProc()
 //
 //
