@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-  Generates compile_commands.json for clangd from Notepad2.vcxproj.
+  Generates compile_commands.json for clangd from Notepad3.vcxproj.
 
 .DESCRIPTION
   MSBuild does not produce a compilation database. This script reads the
   source list, include directories and preprocessor definitions from
-  Notepad2.vcxproj and writes compile_commands.json to the repository root,
+  Notepad3.vcxproj and writes compile_commands.json to the repository root,
   so clangd sees the same files and settings as the real build.
 
   Rerun it after adding or removing source files, or after changing include
@@ -28,7 +28,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $root    = Split-Path -Parent $PSScriptRoot
-$project = Join-Path $root 'Notepad2.vcxproj'
+$project = Join-Path $root 'Notepad3.vcxproj'
 $output  = Join-Path $root 'compile_commands.json'
 
 [xml]$xml = Get-Content -LiteralPath $project -Raw

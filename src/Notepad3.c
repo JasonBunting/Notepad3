@@ -1,13 +1,13 @@
 /******************************************************************************
 *
 *
-* Notepad2
+* Notepad3
 *
-* Notepad2.c
+* Notepad3.c
 *   Main application window functionality
 *
-* See Readme.txt for more information about this source code.
-* Please send me your comments to this work.
+* Based on Notepad2 4.2.25 by Florian Balmer.
+* See Readme.txt for more information about the original source code.
 *
 * See License.txt for details about distribution and modification.
 *
@@ -29,7 +29,7 @@
 #include <time.h>
 #include "scintilla.h"
 #include "scilexer.h"
-#include "notepad2.h"
+#include "notepad3.h"
 #include "edit.h"
 #include "styles.h"
 #include "document.h"
@@ -42,7 +42,7 @@
 
 /******************************************************************************
 *
-* Local and global Variables for Notepad2.c
+* Local and global Variables for Notepad3.c
 *
 */
 HWND      hwndStatus;
@@ -228,7 +228,7 @@ EDITFINDREPLACE efrData = { "", "", "", "", 0, 0, 0, 0, 0, 0, NULL };
 UINT cpLastFind = 0;
 BOOL bReplaceInitialized = FALSE;
 
-extern NP2ENCODING mEncoding[];
+extern NP3ENCODING mEncoding[];
 
 int iLineEndings[3] = {
   SC_EOL_CRLF,
@@ -246,7 +246,7 @@ int   iSortOptions = 0;
 int   iAlignMode   = 0;
 
 BOOL      fIsElevated = FALSE;
-WCHAR     wchWndClass[16] = WC_NOTEPAD2;
+WCHAR     wchWndClass[16] = WC_NOTEPAD3;
 
 HINSTANCE g_hInstance;
 UINT16    g_uWinVer;
@@ -361,7 +361,7 @@ int WINAPI WinMain(HINSTANCE hInstance,HINSTANCE hPrevInst,LPSTR lpCmdLine,int n
         (LPWSTR)&lpMsgBuf,
         0,
         NULL);
-    MessageBox(NULL,(LPCWSTR)lpMsgBuf,L"Notepad2",MB_OK|MB_ICONEXCLAMATION);
+    MessageBox(NULL,(LPCWSTR)lpMsgBuf,L"Notepad3",MB_OK|MB_ICONEXCLAMATION);
     LocalFree(lpMsgBuf);
     return(0);
   }
@@ -405,7 +405,7 @@ int WINAPI WinMain(HINSTANCE hInstance,HINSTANCE hPrevInst,LPSTR lpCmdLine,int n
   // several files opened at once by Explorer end up in the same window
   if (!flagNoReuseWindow || flagSingleFileInstance) {
     WCHAR tchMutex[64];
-    wsprintf(tchMutex,L"Local\\%s.%s",PROP_NOTEPAD2_TABS,wchWndClass);
+    wsprintf(tchMutex,L"Local\\%s.%s",PROP_NOTEPAD3_TABS,wchWndClass);
     if (hMutex = CreateMutex(NULL,FALSE,tchMutex))
       WaitForSingleObject(hMutex,10000);
   }
@@ -623,7 +623,7 @@ HWND InitInstance(HINSTANCE hInstance,LPSTR pszCmdLine,int nCmdShow)
   hwndMain = CreateWindowEx(
                0,
                wchWndClass,
-               L"Notepad2",
+               L"Notepad3",
                WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                wi.x,
                wi.y,
@@ -863,7 +863,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
           for (i = 0; i < Doc_GetCount(); i++)
             StopFileWatching(Doc_Get(i));
         }
-        RemoveProp(hwnd,PROP_NOTEPAD2_TABS);
+        RemoveProp(hwnd,PROP_NOTEPAD3_TABS);
 
         // GetWindowPlacement
         wndpl.length = sizeof(WINDOWPLACEMENT);
@@ -1041,7 +1041,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
       {
         PCOPYDATASTRUCT pcds = (PCOPYDATASTRUCT)lParam;
 
-        if (pcds->dwData == DATA_NOTEPAD2_HASFILE)
+        if (pcds->dwData == DATA_NOTEPAD3_HASFILE)
           return(Doc_FromFile((LPCWSTR)pcds->lpData) != NULL);
 
         // Don't switch tabs behind an open dialog box
@@ -1053,9 +1053,9 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
         SetDlgItemInt(hwnd,IDC_REUSELOCK,GetTickCount(),FALSE);
 
-        if (pcds->dwData == DATA_NOTEPAD2_PARAMS) {
+        if (pcds->dwData == DATA_NOTEPAD3_PARAMS) {
           BOOL bOpened = TRUE;
-          LPNP2PARAMS params = LocalAlloc(LPTR,pcds->cbData);
+          LPNP3PARAMS params = LocalAlloc(LPTR,pcds->cbData);
           CopyMemory(params,pcds->lpData,pcds->cbData);
 
           if (params->flagLexerSpecified)
@@ -1302,7 +1302,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
         break;
 
 
-    //// This message is posted before Notepad2 reactivates itself
+    //// This message is posted before Notepad3 reactivates itself
     //case WM_CHANGENOTIFYCLEAR:
     //  bPendingChangeNotify = FALSE;
     //  break;
@@ -1486,7 +1486,7 @@ LRESULT MsgCreate(HWND hwnd,WPARAM wParam,LPARAM lParam)
     NULL);
 
   SetDlgItemInt(hwnd,IDC_REUSELOCK,GetTickCount(),FALSE);
-  SetProp(hwnd,PROP_NOTEPAD2_TABS,(HANDLE)1);
+  SetProp(hwnd,PROP_NOTEPAD3_TABS,(HANDLE)1);
 
   // Menu
   //SetMenuDefaultItem(GetSubMenu(GetMenu(hwnd),0),0);
@@ -5860,7 +5860,7 @@ int CheckIniFile(LPWSTR lpszFile,LPCWSTR lpszModule)
 int CheckIniFileRedirect(LPWSTR lpszFile,LPCWSTR lpszModule)
 {
   WCHAR tch[MAX_PATH];
-  if (GetPrivateProfileString(L"Notepad2",L"Notepad2.ini",L"",tch,COUNTOF(tch),lpszFile)) {
+  if (GetPrivateProfileString(L"Notepad3",L"Notepad3.ini",L"",tch,COUNTOF(tch),lpszFile)) {
     if (CheckIniFile(tch,lpszModule)) {
       lstrcpy(lpszFile,tch);
       return(1);
@@ -5911,7 +5911,7 @@ int FindIniFile() {
   bFound = CheckIniFile(tchTest,tchModule);
 
   if (!bFound) {
-    lstrcpy(tchTest,L"Notepad2.ini");
+    lstrcpy(tchTest,L"Notepad3.ini");
     bFound = CheckIniFile(tchTest,tchModule);
   }
 
@@ -5945,7 +5945,7 @@ int TestIniFile() {
     PathAppend(szIniFile,PathFindFileName(wchModule));
     PathRenameExtension(szIniFile,L".ini");
     if (!PathFileExists(szIniFile)) {
-      lstrcpy(PathFindFileName(szIniFile),L"Notepad2.ini");
+      lstrcpy(PathFindFileName(szIniFile),L"Notepad3.ini");
       if (!PathFileExists(szIniFile)) {
         lstrcpy(PathFindFileName(szIniFile),PathFindFileName(wchModule));
         PathRenameExtension(szIniFile,L".ini");
@@ -5989,7 +5989,7 @@ int CreateIniFileEx(LPCWSTR lpszIniFile) {
     if (hFile != INVALID_HANDLE_VALUE) {
       if (GetFileSize(hFile,NULL) == 0) {
         DWORD dw;
-        WriteFile(hFile,(LPCVOID)L"\xFEFF[Notepad2]\r\n",26,&dw,NULL);
+        WriteFile(hFile,(LPCVOID)L"\xFEFF[Notepad3]\r\n",26,&dw,NULL);
       }
       CloseHandle(hFile);
       return(1);
@@ -7169,7 +7169,7 @@ void BuildFileList()
 *
 * ActivatePrevInst()
 *
-* Tries to find and activate an already open Notepad2 Window
+* Tries to find and activate an already open Notepad3 Window
 *
 *
 ******************************************************************************/
@@ -7180,7 +7180,7 @@ static BOOL IsTabsWindow(HWND hwnd)
   // Don't send anything to the original Notepad2, it would replace its file
   return(GetClassName(hwnd,szClassName,COUNTOF(szClassName)) &&
          lstrcmpi(szClassName,wchWndClass) == 0 &&
-         GetProp(hwnd,PROP_NOTEPAD2_TABS) != NULL);
+         GetProp(hwnd,PROP_NOTEPAD3_TABS) != NULL);
 }
 
 BOOL CALLBACK EnumWndProc(HWND hwnd,LPARAM lParam)
@@ -7213,7 +7213,7 @@ BOOL CALLBACK EnumWndProc2(HWND hwnd,LPARAM lParam)
     COPYDATASTRUCT cds;
     DWORD_PTR dwResult = 0;
 
-    cds.dwData = DATA_NOTEPAD2_HASFILE;
+    cds.dwData = DATA_NOTEPAD3_HASFILE;
     cds.cbData = (lstrlen(pef->lpszFile) + 1) * sizeof(WCHAR);
     cds.lpData = (PVOID)pef->lpszFile;
 
@@ -7230,9 +7230,9 @@ BOOL CALLBACK EnumWndProc2(HWND hwnd,LPARAM lParam)
 static BOOL SendFileToWindow(HWND hwnd,LPCWSTR lpszFile)
 {
   COPYDATASTRUCT cds;
-  LPNP2PARAMS params;
+  LPNP3PARAMS params;
   LRESULT lResult;
-  DWORD cb = sizeof(NP2PARAMS);
+  DWORD cb = sizeof(NP3PARAMS);
   int cchTitleExcerpt;
 
   cb += (lstrlen(lpszFile) + 1) * sizeof(WCHAR);
@@ -7271,7 +7271,7 @@ static BOOL SendFileToWindow(HWND hwnd,LPCWSTR lpszFile)
   else
     params->flagTitleExcerpt = 0;
 
-  cds.dwData = DATA_NOTEPAD2_PARAMS;
+  cds.dwData = DATA_NOTEPAD3_PARAMS;
   cds.cbData = (DWORD)GlobalSize(params);
   cds.lpData = params;
 
@@ -7413,7 +7413,7 @@ BOOL RelaunchElevated() {
 //
 //  SnapToDefaultPos()
 //
-//  Aligns Notepad2 to the default window position on the current screen
+//  Aligns Notepad3 to the default window position on the current screen
 //
 //
 void SnapToDefaultPos(HWND hwnd)
@@ -7481,7 +7481,7 @@ void ShowNotifyIcon(HWND hwnd,BOOL bAdd)
   nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
   nid.uCallbackMessage = WM_TRAYMESSAGE;
   nid.hIcon = hIcon;
-  lstrcpy(nid.szTip,L"Notepad2");
+  lstrcpy(nid.szTip,L"Notepad3");
 
   if(bAdd)
     Shell_NotifyIcon(NIM_ADD,&nid);
@@ -7751,4 +7751,4 @@ void CALLBACK PasteBoardTimer(HWND hwnd,UINT uMsg,UINT_PTR idEvent,DWORD dwTime)
 
 
 
-///  End of Notepad2.c  \\\
+///  End of Notepad3.c  \\\

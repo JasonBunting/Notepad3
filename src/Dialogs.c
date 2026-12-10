@@ -1,13 +1,13 @@
 /******************************************************************************
 *
 *
-* Notepad2
+* Notepad3
 *
 * Dialogs.c
-*   Notepad2 dialog boxes implementation
+*   Notepad3 dialog boxes implementation
 *
-* See Readme.txt for more information about this source code.
-* Please send me your comments to this work.
+* Based on Notepad2 4.2.25 by Florian Balmer.
+* See Readme.txt for more information about the original source code.
 *
 * See License.txt for details about distribution and modification.
 *
@@ -26,7 +26,7 @@
 #include <commdlg.h>
 #include <string.h>
 #include "scintilla.h"
-#include "notepad2.h"
+#include "notepad3.h"
 #include "edit.h"
 #include "styles.h"
 #include "document.h"
@@ -217,7 +217,7 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
         SetDlgItemText(hwnd,IDC_VERSION,VERSION_FILEVERSION_LONG);
         SetDlgItemText(hwnd,IDC_COPYRIGHT,VERSION_LEGALCOPYRIGHT_SHORT);
-        SetDlgItemText(hwnd,IDC_AUTHORNAME,VERSION_AUTHORNAME);
+        SetDlgItemText(hwnd,IDC_AUTHORNAME,VERSION_BASEDON);
 
         if (hFontTitle)
           DeleteObject(hFontTitle);
@@ -388,8 +388,8 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
               ExpandEnvironmentStringsEx(arg1,COUNTOF(arg1));
               ExtractFirstArgument(arg1,arg1,arg2);
 
-              if (lstrcmpi(arg1,L"notepad2") == 0 ||
-                  lstrcmpi(arg1,L"notepad2.exe") == 0) {
+              if (lstrcmpi(arg1,L"notepad3") == 0 ||
+                  lstrcmpi(arg1,L"notepad3.exe") == 0) {
                 GetModuleFileName(NULL,arg1,COUNTOF(arg1));
                 bQuickExit = TRUE;
               }

@@ -1,10 +1,6 @@
 # Build output
 /build/
 
-# Output folders of the legacy Notepad2.vcproj and wdkbuild/
-/Debug/
-/Release/
-
 # Visual Studio user files and caches
 .vs/
 *.user

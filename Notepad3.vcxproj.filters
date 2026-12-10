@@ -42,7 +42,7 @@
     <ClCompile Include="src\Helpers.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="src\Notepad2.c">
+    <ClCompile Include="src\Notepad3.c">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\Print.cpp">
@@ -206,7 +206,7 @@
     <ClInclude Include="src\Helpers.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="src\Notepad2.h">
+    <ClInclude Include="src\Notepad3.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\resource.h">
@@ -349,7 +349,7 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ResourceCompile Include="src\Notepad2.rc">
+    <ResourceCompile Include="src\Notepad3.rc">
       <Filter>Resource Files</Filter>
     </ResourceCompile>
   </ItemGroup>
@@ -363,7 +363,7 @@
     <Image Include="res\Next.bmp">
       <Filter>Resource Files</Filter>
     </Image>
-    <Image Include="res\Notepad2.ico">
+    <Image Include="res\Notepad3.ico">
       <Filter>Resource Files</Filter>
     </Image>
     <Image Include="res\Open.bmp">
@@ -386,10 +386,10 @@
     </Image>
   </ItemGroup>
   <ItemGroup>
-    <None Include="src\Notepad2.ver">
+    <None Include="src\Notepad3.ver">
       <Filter>Resource Files</Filter>
     </None>
-    <None Include="res\Notepad2.exe.manifest">
+    <None Include="res\Notepad3.exe.manifest">
       <Filter>Resource Files</Filter>
     </None>
   </ItemGroup>

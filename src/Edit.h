@@ -1,13 +1,13 @@
 /******************************************************************************
 *
 *
-* Notepad2
+* Notepad3
 *
 * Edit.h
 *   Text File Editing Helper Stuff
 *
-* See Readme.txt for more information about this source code.
-* Please send me your comments to this work.
+* Based on Notepad2 4.2.25 by Florian Balmer.
+* See Readme.txt for more information about the original source code.
 *
 * See License.txt for details about distribution and modification.
 *
@@ -152,13 +152,13 @@ void  EditPrintInit();
 #define IDS_ENCODINGNAME0  61000
 #define IDS_EOLMODENAME0   62000
 
-typedef struct _np2encoding {
+typedef struct _np3encoding {
   UINT    uFlags;
   UINT    uCodePage;
   char*   pszParseNames;
   int     idsName;
   WCHAR   wchLabel[32];
-} NP2ENCODING;
+} NP3ENCODING;
 
 void Encoding_InitDefaults();
 int  Encoding_MapIniSetting(BOOL,int);

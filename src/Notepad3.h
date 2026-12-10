@@ -1,13 +1,13 @@
 /******************************************************************************
 *
 *
-* Notepad2
+* Notepad3
 *
-* Notepad2.h
+* Notepad3.h
 *   Global definitions and declarations
 *
-* See Readme.txt for more information about this source code.
-* Please send me your comments to this work.
+* Based on Notepad2 4.2.25 by Florian Balmer.
+* See Readme.txt for more information about the original source code.
 *
 * See License.txt for details about distribution and modification.
 *
@@ -21,16 +21,16 @@
 
 
 //==== Main Window ============================================================
-#define WC_NOTEPAD2 L"Notepad2"
+#define WC_NOTEPAD3 L"Notepad3"
 
 // Window property, tells a window with tabs from the original Notepad2
-#define PROP_NOTEPAD2_TABS L"Notepad2Tabs"
+#define PROP_NOTEPAD3_TABS L"Notepad3Tabs"
 
 
 //==== Data Type for WM_COPYDATA ==============================================
-#define DATA_NOTEPAD2_PARAMS 0xFB10
-#define DATA_NOTEPAD2_HASFILE 0xFB11 // data is a full path, TRUE if open in a tab
-typedef struct np2params {
+#define DATA_NOTEPAD3_PARAMS 0xFB10
+#define DATA_NOTEPAD3_HASFILE 0xFB11 // data is a full path, TRUE if open in a tab
+typedef struct np3params {
 
   int   flagFileSpecified;
   int   flagChangeNotify;
@@ -46,7 +46,7 @@ typedef struct np2params {
   int   flagTitleExcerpt;
   WCHAR wchData;
 
-} NP2PARAMS, *LPNP2PARAMS;
+} NP3PARAMS, *LPNP3PARAMS;
 
 
 //==== Toolbar Style ==========================================================
@@ -150,4 +150,4 @@ LRESULT MsgNotify(HWND,WPARAM,LPARAM);
 
 
 
-///   End of Notepad2.h   \\\
+///   End of Notepad3.h   \\\

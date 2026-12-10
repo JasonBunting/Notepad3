@@ -1,13 +1,13 @@
 /******************************************************************************
 *
 *
-* Notepad2
+* Notepad3
 *
 * Edit.c
 *   Text File Editing Helper Stuff
 *
-* See Readme.txt for more information about this source code.
-* Please send me your comments to this work.
+* Based on Notepad2 4.2.25 by Florian Balmer.
+* See Readme.txt for more information about the original source code.
 *
 * See License.txt for details about distribution and modification.
 *
@@ -27,7 +27,7 @@
 #include <limits.h>
 #include "scintilla.h"
 #include "scilexer.h"
-#include "notepad2.h"
+#include "notepad3.h"
 #include "edit.h"
 #include "styles.h"
 #include "document.h"
@@ -72,7 +72,7 @@ extern int iWeakSrcEncoding;
 WCHAR wchANSI[8] = L"";
 WCHAR wchOEM [8] = L"";
 
-NP2ENCODING mEncoding[] = {
+NP3ENCODING mEncoding[] = {
   { NCP_DEFAULT|NCP_RECODE,                          0, "ansi,ansi,ascii,",                                       61000, L"" },
   { NCP_8BIT|NCP_RECODE,                             0, "oem,oem,",                                               61001, L"" },
   { NCP_UNICODE|NCP_UNICODE_BOM,                     0, "",                                                       61002, L"" },

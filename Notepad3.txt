@@ -2,10 +2,11 @@
 =======================================================================
 =                                                                     =
 =                                                                     =
-=   Notepad2 - light-weight Scintilla-based text editor for Windows   =
+=   Notepad3 - light-weight Scintilla-based text editor for Windows   =
 =                                                                     =
 =                                                                     =
-=                                                   Notepad2 4.2.25   =
+=                                                    Notepad3 1.0.0   =
+=                                          Based on Notepad2 4.2.25   =
 =                                      (c) Florian Balmer 2004-2011   =
 =                                       http://www.flos-freeware.ch   =
 =                                                                     =
@@ -15,10 +16,13 @@
 
 Description
 
-  Notepad2 is a light-weight, free and open source Notepad-like text
+  Notepad3 is a light-weight, free and open source Notepad-like text
   editor with syntax highlighting for a few commonly used languages.
   It's based on the Scintilla source code editing component and works
   on NT-based versions of Windows.
+
+  Notepad3 is based on Notepad2 4.2.25 by Florian Balmer. The version
+  history below describes the releases of Notepad2.
 
 
 Features
@@ -27,7 +31,7 @@ Features
     JavaScript, VBScript, C/C++, C#, Resource Script, Makefiles, Java,
     Visual Basic, Pascal, Assembly, SQL, Perl, Python, Configuration
     Files, Apache Config Files, PowerShell, Batch Files, Diff Files
-  - Drag & drop text editing inside and outside Notepad2
+  - Drag & drop text editing inside and outside Notepad3
   - Basic regular expression search and replace
   - Useful word, line and block editing shortcuts
   - Rectangular selection (Alt+Mouse)
@@ -517,12 +521,12 @@ New in Version 1.0.01 (released April 15, 2004)
 
 Installation and Uninstallation
 
-  Just put a copy of Notepad2.exe and Notepad2.ini to any directory on
-  your computer. To uninstall Notepad2, simply delete these two files.
-  Notepad2 does not create any registry entries on your computer.
+  Just put a copy of Notepad3.exe and Notepad3.ini to any directory on
+  your computer. To uninstall Notepad3, simply delete these two files.
+  Notepad3 does not create any registry entries on your computer.
 
 
-Keyboard Shortcuts for Notepad2
+Keyboard Shortcuts for Notepad3
 
   File
 
@@ -726,8 +730,8 @@ Keyboard Shortcuts for Notepad2
     Shift+F9              Copy pathname to clipboard.
     Ctrl+Shift+K          Copy window position to clipboard.
     Ctrl+Shift+P          Move window to default position.
-    Esc                   Optionally minimize or exit Notepad2.
-    Shift+Esc             Save file and exit Notepad2.
+    Esc                   Optionally minimize or exit Notepad3.
+    Shift+Esc             Save file and exit Notepad3.
     F1                    Display version info.
 
 
@@ -798,7 +802,7 @@ Regular Expression Syntax
 
 Command Line Switches
 
-  Notepad2.exe [encoding] [line-ending-mode] [/e id] [/g ln[,col]]
+  Notepad3.exe [encoding] [line-ending-mode] [/e id] [/g ln[,col]]
                [/m[-][r|b] text] [/l|/l0] [/q] [/s ext] [/d] [/h] [/x]
                [/c] [/b] [/n|/ns] [/r|/rs]
                [/p x,y,cx,cy[,max]|/p0|/ps|/p[f|l|t|r|b|m]]
@@ -821,10 +825,10 @@ Command Line Switches
     /d    Select default text scheme.
     /h    Select Web Source Code scheme.
     /x    Select XML Document scheme.
-    /c    Open a new Notepad2 window and paste the clipboard contents.
-    /b    Open a new Notepad2 paste board to collect clipboard entries.
-    /n    Always open a new Notepad2 window (/ns single file instance).
-    /r    Reuse Notepad2 window (/rs single file instance).
+    /c    Open a new Notepad3 window and paste the clipboard contents.
+    /b    Open a new Notepad3 paste board to collect clipboard entries.
+    /n    Always open a new Notepad3 window (/ns single file instance).
+    /r    Reuse Notepad3 window (/rs single file instance).
     /p    Set window position to x,y with size cx,cy, optional max set
           to nonzero to zoom; /p0 system, /ps internal defaults;
           /p(f)ull,(l)eft,(t)op,(r)ight,(b)ottom,(m)argin.
@@ -839,11 +843,17 @@ Command Line Switches
 
 Source Code
 
-  Notepad2 is based on the Scintilla source code editing component:
+  Notepad3 is based on the Scintilla source code editing component:
   http://www.scintilla.org
 
-  The full Notepad2 source code can be found at:
+  The full source code of the original Notepad2 can be found at:
   http://www.flos-freeware.ch
+
+
+Original Notepad2 Documentation
+
+  The sections below are Florian Balmer's, and are about Notepad2. He is
+  not involved in Notepad3, please don't send him questions about it.
 
 
 More Information and Resources

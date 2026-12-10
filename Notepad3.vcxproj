@@ -21,7 +21,7 @@
   <PropertyGroup Label="Globals">
     <ProjectGuid>{46AFCA72-B76D-46E2-A770-638695396798}</ProjectGuid>
     <Keyword>Win32Proj</Keyword>
-    <RootNamespace>Notepad2</RootNamespace>
+    <RootNamespace>Notepad3</RootNamespace>
     <!-- 10.0 selects the newest installed Windows 10/11 SDK. -->
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
   </PropertyGroup>
@@ -43,10 +43,10 @@
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <PropertyGroup>
-    <TargetName>Notepad2</TargetName>
+    <TargetName>Notepad3</TargetName>
     <OutDir>$(ProjectDir)build\bin\$(Platform)\$(Configuration)\</OutDir>
     <IntDir>$(ProjectDir)build\obj\$(Platform)\$(Configuration)\</IntDir>
-    <!-- src\Notepad2.rc already embeds res\Notepad2.exe.manifest as RT_MANIFEST,
+    <!-- src\Notepad3.rc already embeds res\Notepad3.exe.manifest as RT_MANIFEST,
          so the linker must not generate and embed a second one. -->
     <GenerateManifest>false</GenerateManifest>
   </PropertyGroup>
@@ -92,7 +92,7 @@
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
     <ClCompile>
       <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <!-- /O1 /GF, as in wdkbuild\Notepad2.mak. -->
+      <!-- /O1 /GF, as in the original WDK makefile. -->
       <Optimization>MinSpace</Optimization>
       <StringPooling>true</StringPooling>
       <FunctionLevelLinking>true</FunctionLevelLinking>
@@ -125,7 +125,7 @@
     <ClCompile Include="src\Dlapi.c" />
     <ClCompile Include="src\Edit.c" />
     <ClCompile Include="src\Helpers.c" />
-    <ClCompile Include="src\Notepad2.c" />
+    <ClCompile Include="src\Notepad3.c" />
     <ClCompile Include="src\Print.cpp" />
     <ClCompile Include="src\Styles.c" />
     <ClCompile Include="src\Tabs.c" />
@@ -181,7 +181,7 @@
     <ClInclude Include="src\Document.h" />
     <ClInclude Include="src\Edit.h" />
     <ClInclude Include="src\Helpers.h" />
-    <ClInclude Include="src\Notepad2.h" />
+    <ClInclude Include="src\Notepad3.h" />
     <ClInclude Include="src\resource.h" />
     <ClInclude Include="src\Styles.h" />
     <ClInclude Include="src\Tabs.h" />
@@ -230,13 +230,13 @@
     <ClInclude Include="scintilla\src\XPM.h" />
   </ItemGroup>
   <ItemGroup>
-    <ResourceCompile Include="src\Notepad2.rc" />
+    <ResourceCompile Include="src\Notepad3.rc" />
   </ItemGroup>
   <ItemGroup>
     <Image Include="res\Copy.cur" />
     <Image Include="res\Encoding.bmp" />
     <Image Include="res\Next.bmp" />
-    <Image Include="res\Notepad2.ico" />
+    <Image Include="res\Notepad3.ico" />
     <Image Include="res\Open.bmp" />
     <Image Include="res\Pick.bmp" />
     <Image Include="res\Prev.bmp" />
@@ -245,8 +245,8 @@
     <Image Include="res\Toolbar.bmp" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="src\Notepad2.ver" />
-    <None Include="res\Notepad2.exe.manifest" />
+    <None Include="src\Notepad3.ver" />
+    <None Include="res\Notepad3.exe.manifest" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

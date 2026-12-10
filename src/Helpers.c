@@ -1,15 +1,15 @@
 /******************************************************************************
 *
 *
-* Notepad2
+* Notepad3
 *
 * Helpers.c
 *   General helper functions
 *   Parts taken from SciTE, (c) Neil Hodgson, http://www.scintilla.org
 *   MinimizeToTray (c) 2000 Matthew Ellis
 *
-* See Readme.txt for more information about this source code.
-* Please send me your comments to this work.
+* Based on Notepad2 4.2.25 by Florian Balmer.
+* See Readme.txt for more information about the original source code.
 *
 * See License.txt for details about distribution and modification.
 *
@@ -1166,7 +1166,7 @@ BOOL PathIsLnkToDirectory(LPCWSTR pszPath,LPWSTR pszResPath,int cchResPath)
 //
 //  Name: PathCreateDeskLnk()
 //
-//  Purpose: Modified to create a desktop link to Notepad2
+//  Purpose: Modified to create a desktop link to Notepad3
 //
 //  Manipulates:
 //
@@ -1241,7 +1241,7 @@ BOOL PathCreateDeskLnk(LPCWSTR pszDocument)
 //
 //  Name: PathCreateFavLnk()
 //
-//  Purpose: Modified to create a Notepad2 favorites link
+//  Purpose: Modified to create a Notepad3 favorites link
 //
 //  Manipulates:
 //

@@ -1,13 +1,13 @@
 /******************************************************************************
 *
 *
-* Notepad2
+* Notepad3
 *
 * version.h
-*   Notepad2 version information
+*   Notepad3 version information
 *
-* See Readme.txt for more information about this source code.
-* Please send me your comments to this work.
+* Based on Notepad2 4.2.25 by Florian Balmer.
+* See Readme.txt for more information about the original source code.
 *
 * See License.txt for details about distribution and modification.
 *
@@ -19,18 +19,18 @@
 ******************************************************************************/
 
 
-#define VERSION_FILEVERSION_NUM      4,2,25,0
-#define VERSION_FILEVERSION_SHORT    L"4.2.25"
-#define VERSION_FILEVERSION_LONG     L"Notepad2 4.2.25"
-#define VERSION_LEGALCOPYRIGHT_SHORT L"Copyright © 2004-2011"
-#define VERSION_LEGALCOPYRIGHT_LONG  L"© Florian Balmer 2004-2011"
+#define VERSION_FILEVERSION_NUM      1,0,0,0
+#define VERSION_FILEVERSION_SHORT    L"1.0.0"
+#define VERSION_FILEVERSION_LONG     L"Notepad3 1.0.0"
+#define VERSION_LEGALCOPYRIGHT_SHORT L"Notepad2 Copyright © 2004-2011 Florian Balmer"
+#define VERSION_LEGALCOPYRIGHT_LONG  L"Based on Notepad2 4.2.25, © Florian Balmer 2004-2011"
 #ifdef _M_AMD64
-#define VERSION_FILEDESCRIPTION      L"Notepad2 x64"
+#define VERSION_FILEDESCRIPTION      L"Notepad3 x64"
 #else
-#define VERSION_FILEDESCRIPTION      L"Notepad2"
+#define VERSION_FILEDESCRIPTION      L"Notepad3"
 #endif
-#define VERSION_INTERNALNAME         L"Notepad2"
-#define VERSION_ORIGINALFILENAME     L"Notepad2.exe"
-#define VERSION_AUTHORNAME           L"Florian Balmer"
+#define VERSION_INTERNALNAME         L"Notepad3"
+#define VERSION_ORIGINALFILENAME     L"Notepad3.exe"
+#define VERSION_BASEDON              L"Based on Notepad2 4.2.25 by Florian Balmer"
 #define VERSION_WEBPAGEDISPLAY       L"flo's freeware - http://www.flos-freeware.ch"
 #define VERSION_EMAILDISPLAY         L"florian.balmer@gmail.com"

@@ -1,5 +1,5 @@
 /*
-  Comment lexer modules from "scintilla\src\Catalogue.cxx" not used by Notepad2
+  Comment lexer modules from "scintilla\src\Catalogue.cxx" not used by Notepad3
   (c) Florian Balmer 2011
 */
 
