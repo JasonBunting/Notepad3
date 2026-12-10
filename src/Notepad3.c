@@ -34,6 +34,7 @@
 #include "styles.h"
 #include "document.h"
 #include "tabs.h"
+#include "findall.h"
 #include "session.h"
 #include "dialogs.h"
 #include "helpers.h"
@@ -1526,6 +1527,10 @@ LRESULT MsgCreate(HWND hwnd,WPARAM wParam,LPARAM lParam)
   if (!TabBar_Create(hwnd,hInstance))
     return(-1);
 
+  // Find All results, hidden until there are some
+  if (!FindAll_Create(hwnd,hInstance))
+    return(-1);
+
   hwndEditFrame = CreateWindowEx(
                     WS_EX_CLIENTEDGE,
                     WC_LISTVIEW,
@@ -1864,6 +1869,13 @@ void MsgSize(HWND hwnd,WPARAM wParam,LPARAM lParam)
   SetWindowPos(hwndTabBar,NULL,x,y,cx,i,SWP_NOZORDER|SWP_NOACTIVATE);
   y += i;
   cy -= i;
+
+  // Find All results, between the editor and the statusbar
+  if (FindAll_IsShown()) {
+    i = FindAll_GetLayoutHeight(cy);
+    SetWindowPos(hwndFindAll,NULL,x,y+cy-i,cx,i,SWP_NOZORDER|SWP_NOACTIVATE);
+    cy -= i;
+  }
 
   SetRect(&rcEdit,x+cxEditFrame,y+cyEditFrame,
           x+cx-cxEditFrame,y+cy-cyEditFrame);
@@ -3931,7 +3943,9 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
 
     case CMD_ESCAPE:
-      if (iEscFunction == 1)
+      if (FindAll_HasFocus())
+        FindAll_Show(FALSE);
+      else if (iEscFunction == 1)
         SendMessage(hwnd,WM_SYSCOMMAND,SC_MINIMIZE,0);
       else if (iEscFunction == 2)
         SendMessage(hwnd,WM_CLOSE,0,0);
@@ -5087,6 +5101,8 @@ void LoadSettings()
   efrData.bAllTabs = IniSectionGetInt(pIniSection,L"FindAllTabs",0);
   if (efrData.bAllTabs) efrData.bAllTabs = TRUE;
 
+  iFindAllHeight = max(IniSectionGetInt(pIniSection,L"FindAllHeight",0),0);
+
   if (!IniSectionGetString(pIniSection,L"OpenWithDir",L"",
         tchOpenWithDir,COUNTOF(tchOpenWithDir)))
     SHGetSpecialFolderPath(NULL,tchOpenWithDir,CSIDL_DESKTOPDIRECTORY,TRUE);
@@ -5394,6 +5410,7 @@ void SaveSettings(BOOL bSaveSettingsNow)
   IniSectionSetInt(pIniSection,L"CloseReplace",efrData.bReplaceClose);
   IniSectionSetInt(pIniSection,L"NoFindWrap",efrData.bNoFindWrap);
   IniSectionSetInt(pIniSection,L"FindAllTabs",efrData.bAllTabs);
+  IniSectionSetInt(pIniSection,L"FindAllHeight",iFindAllHeight);
   PathRelativeToApp(tchOpenWithDir,wchTmp,COUNTOF(wchTmp),FALSE,TRUE,flagPortableMyDocs);
   IniSectionSetString(pIniSection,L"OpenWithDir",wchTmp);
   PathRelativeToApp(tchFavoritesDir,wchTmp,COUNTOF(wchTmp),FALSE,TRUE,flagPortableMyDocs);
@@ -6584,6 +6601,7 @@ DOCUMENT *DocCreate(HWND hwnd)
 void DocDestroy(DOCUMENT *pDoc)
 {
   StopFileWatching(pDoc);
+  FindAll_DocClosed(pDoc);
   Doc_Remove(pDoc);
   TabBar_Select(pCurDoc);
 

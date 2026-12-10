@@ -74,6 +74,7 @@ typedef struct np3params {
 #define IDC_FILENAME     0xFB05
 #define IDC_REUSELOCK    0xFB06
 #define IDC_TABBAR       0xFB07
+#define IDC_FINDALLPANEL 0xFB08
 
 
 //==== Statusbar ==============================================================

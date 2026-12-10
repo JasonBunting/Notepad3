@@ -45,6 +45,13 @@ typedef struct _editfindreplace
 } EDITFINDREPLACE, *LPEDITFINDREPLACE, *LPCEDITFINDREPLACE;
 
 
+// Called by EditEnumMatches() for each match, see there
+struct _document;
+struct CharacterRange;
+typedef BOOL (*EDITMATCHPROC)(struct _document*,const struct CharacterRange*,int*,int*,LPVOID);
+int EditEnumMatches(struct _document*,LPCEDITFINDREPLACE,int,int,EDITMATCHPROC,LPVOID);
+
+
 #define IDMSG_SWITCHTOFIND    300
 #define IDMSG_SWITCHTOREPLACE 301
 

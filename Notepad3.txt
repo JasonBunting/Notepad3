@@ -73,6 +73,17 @@ Search in all Open Tabs
   Replacing, and Select To Next and Previous (F2, Shift+F2), stay in the
   current tab.
 
+  Find All, in the Find dialog, lists every match in a panel below the
+  editor: file, line number and the text of the line. With "All open
+  tabs" all tabs are searched, otherwise only the current one. The
+  search doesn't switch, scroll or change any tab. Double-click a row,
+  or press Enter on it, to go to the match; Space does the same and
+  keeps the focus in the list. The list isn't updated while you edit:
+  if a match moved, the first match on the same line is selected, or
+  the panel says the line has none. Closing a tab removes its rows. Esc
+  in the list or the x button closes the panel, and its top edge can be
+  dragged to change its height. At most 10,000 matches are listed.
+
 
 New in Version 4.2.25 (released May 06, 2011)
 

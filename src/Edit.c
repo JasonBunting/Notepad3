@@ -33,6 +33,7 @@
 #include "styles.h"
 #include "document.h"
 #include "tabs.h"
+#include "findall.h"
 #include "dialogs.h"
 #include "helpers.h"
 #include "resource.h"
@@ -5008,6 +5009,7 @@ INT_PTR CALLBACK EditFindReplaceDlgProcW(HWND hwnd,UINT umsg,WPARAM wParam,LPARA
 
             EnableWindow(GetDlgItem(hwnd,IDOK),bEnable);
             EnableWindow(GetDlgItem(hwnd,IDC_FINDPREV),bEnable);
+            EnableWindow(GetDlgItem(hwnd,IDC_FINDALL),bEnable);
             EnableWindow(GetDlgItem(hwnd,IDC_REPLACE),bEnable);
             EnableWindow(GetDlgItem(hwnd,IDC_REPLACEALL),bEnable);
             EnableWindow(GetDlgItem(hwnd,IDC_REPLACEINSEL),bEnable);
@@ -5032,6 +5034,7 @@ INT_PTR CALLBACK EditFindReplaceDlgProcW(HWND hwnd,UINT umsg,WPARAM wParam,LPARA
 
         case IDOK:
         case IDC_FINDPREV:
+        case IDC_FINDALL:
         case IDC_REPLACE:
         case IDC_REPLACEALL:
         case IDC_REPLACEINSEL:
@@ -5060,6 +5063,7 @@ INT_PTR CALLBACK EditFindReplaceDlgProcW(HWND hwnd,UINT umsg,WPARAM wParam,LPARA
 
             EnableWindow(GetDlgItem(hwnd,IDOK),FALSE);
             EnableWindow(GetDlgItem(hwnd,IDC_FINDPREV),FALSE);
+            EnableWindow(GetDlgItem(hwnd,IDC_FINDALL),FALSE);
             EnableWindow(GetDlgItem(hwnd,IDC_REPLACE),FALSE);
             EnableWindow(GetDlgItem(hwnd,IDC_REPLACEALL),FALSE);
             EnableWindow(GetDlgItem(hwnd,IDC_REPLACEINSEL),FALSE);
@@ -5169,6 +5173,10 @@ INT_PTR CALLBACK EditFindReplaceDlgProcW(HWND hwnd,UINT umsg,WPARAM wParam,LPARA
               if (!bIsFindDlg)
                 bReplaceInitialized = TRUE;
               EditFindPrev(lpefr->hwnd,lpefr,LOWORD(wParam)==IDACC_SELTOPREV||HIBYTE(GetKeyState(VK_SHIFT)));
+              break;
+
+            case IDC_FINDALL:
+              FindAll_Run(lpefr);
               break;
 
             case IDC_REPLACE:
@@ -5302,6 +5310,33 @@ HWND EditFindReplaceDlg(HWND hwnd,LPCEDITFINDREPLACE lpefr,BOOL bReplace)
 
 //=============================================================================
 //
+//  EditGetFindText() - The search text in the code page of a document, with
+//                      backslashes transformed. FALSE if it can't be there.
+//
+static BOOL EditGetFindText(const DOCUMENT *pDoc,LPCEDITFINDREPLACE lpefr,
+                            char *pszFind,int cchFind)
+{
+  UINT cp = (UINT)SendMessage(pDoc->hwndEdit,SCI_GETCODEPAGE,0,0);
+  WCHAR wszFind[512];
+  WCHAR wszBack[512];
+
+  // Each tab has its own code page. A text that can't be converted can't be in
+  // the document either, and its default characters must not be found instead.
+  if (!MultiByteToWideChar(CP_UTF8,0,lpefr->szFindUTF8,-1,wszFind,COUNTOF(wszFind)) ||
+      !WideCharToMultiByte(cp,0,wszFind,-1,pszFind,cchFind,NULL,NULL) ||
+      !MultiByteToWideChar(cp,0,pszFind,-1,wszBack,COUNTOF(wszBack)) ||
+      wcscmp(wszFind,wszBack) != 0)
+    return FALSE;
+
+  if (lpefr->bTransformBS)
+    TransformBackslashes(pszFind,(lpefr->fuFlags & SCFIND_REGEXP),cp);
+
+  return (lstrlenA(pszFind) != 0);
+}
+
+
+//=============================================================================
+//
 //  EditFindInDoc() - Finds the first match from cpMin to cpMax, the last one if
 //                    cpMax is lower. Doesn't change the document or its view.
 //
@@ -5309,23 +5344,9 @@ static BOOL EditFindInDoc(const DOCUMENT *pDoc,LPCEDITFINDREPLACE lpefr,
                           int cpMin,int cpMax,struct CharacterRange *pMatch)
 {
   struct TextToFind ttf;
-  UINT cp = (UINT)SendMessage(pDoc->hwndEdit,SCI_GETCODEPAGE,0,0);
-  WCHAR wszFind[512];
-  WCHAR wszBack[512];
   char szFind[3*512];
 
-  // Each tab has its own code page. A text that can't be converted can't be in
-  // the document either, and its default characters must not be found instead.
-  if (!MultiByteToWideChar(CP_UTF8,0,lpefr->szFindUTF8,-1,wszFind,COUNTOF(wszFind)) ||
-      !WideCharToMultiByte(cp,0,wszFind,-1,szFind,COUNTOF(szFind),NULL,NULL) ||
-      !MultiByteToWideChar(cp,0,szFind,-1,wszBack,COUNTOF(wszBack)) ||
-      wcscmp(wszFind,wszBack) != 0)
-    return FALSE;
-
-  if (lpefr->bTransformBS)
-    TransformBackslashes(szFind,(lpefr->fuFlags & SCFIND_REGEXP),cp);
-
-  if (lstrlenA(szFind) == 0)
+  if (!EditGetFindText(pDoc,lpefr,szFind,COUNTOF(szFind)))
     return FALSE;
 
   ZeroMemory(&ttf,sizeof(ttf));
@@ -5338,6 +5359,63 @@ static BOOL EditFindInDoc(const DOCUMENT *pDoc,LPCEDITFINDREPLACE lpefr,
 
   *pMatch = ttf.chrgText;
   return TRUE;
+}
+
+
+//=============================================================================
+//
+//  EditEnumMatches() - Reports every match from cpMin to cpMax to pfnMatch, in
+//                      document order, until it returns FALSE. Returns the
+//                      number of matches reported. Doesn't change the document
+//                      or its view. pfnMatch may change the document, if it
+//                      sets where to continue (*pcpNext, preset to where the
+//                      search goes on) and the new end of the range (*pcpMax).
+//
+int EditEnumMatches(DOCUMENT *pDoc,LPCEDITFINDREPLACE lpefr,int cpMin,int cpMax,
+                    EDITMATCHPROC pfnMatch,LPVOID lParam)
+{
+  struct TextToFind ttf;
+  char szFind[3*512];
+  int cMatches = 0;
+
+  if (!EditGetFindText(pDoc,lpefr,szFind,COUNTOF(szFind)))
+    return 0;
+
+  ZeroMemory(&ttf,sizeof(ttf));
+  ttf.lpstrText = szFind;
+
+  while (cpMin <= cpMax) {
+
+    int cpNext;
+
+    ttf.chrg.cpMin = cpMin;
+    ttf.chrg.cpMax = cpMax;
+    if (SendMessage(pDoc->hwndEdit,SCI_FINDTEXT,lpefr->fuFlags,(LPARAM)&ttf) == -1)
+      break;
+
+    // A regular expression can match an empty text (^ or $ alone, or x*):
+    // continue after the next character, or it's found again
+    if (ttf.chrgText.cpMax > ttf.chrgText.cpMin)
+      cpNext = ttf.chrgText.cpMax;
+    else if (ttf.chrgText.cpMin >= cpMax)
+      cpNext = cpMax + 1;
+    else
+      cpNext = (int)SendMessage(pDoc->hwndEdit,SCI_POSITIONAFTER,ttf.chrgText.cpMin,0);
+
+    cMatches++;
+    if (!pfnMatch(pDoc,&ttf.chrgText,&cpNext,&cpMax,lParam))
+      break;
+
+    // An empty match is never searched again
+    if (ttf.chrgText.cpMax == ttf.chrgText.cpMin && cpNext <= ttf.chrgText.cpMin) {
+      if (ttf.chrgText.cpMin >= cpMax)
+        break;
+      cpNext = (int)SendMessage(pDoc->hwndEdit,SCI_POSITIONAFTER,ttf.chrgText.cpMin,0);
+    }
+    cpMin = cpNext;
+  }
+
+  return cMatches;
 }
 
 

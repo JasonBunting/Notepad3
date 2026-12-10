@@ -117,6 +117,7 @@
     <ClCompile Include="src\Styles.c" />
     <ClCompile Include="src\Session.c" />
     <ClCompile Include="src\Tabs.c" />
+    <ClCompile Include="src\FindAll.c" />
     <ClCompile Include="scintilla\lexers\LexAsm.cxx" />
     <ClCompile Include="scintilla\lexers\LexConf.cxx" />
     <ClCompile Include="scintilla\lexers\LexCPP.cxx" />
@@ -174,6 +175,7 @@
     <ClInclude Include="src\Styles.h" />
     <ClInclude Include="src\Session.h" />
     <ClInclude Include="src\Tabs.h" />
+    <ClInclude Include="src\FindAll.h" />
     <ClInclude Include="src\version.h" />
     <ClInclude Include="scintilla\include\ILexer.h" />
     <ClInclude Include="scintilla\include\Platform.h" />

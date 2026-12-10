@@ -14,7 +14,7 @@ This project is not affiliated with or endorsed by Florian Balmer. It is also un
 | Tabs and unsaved text survive crashes, OS restarts and closing the window | Done |
 | Asks how to normalize files with inconsistent line endings | Done |
 | Find Next and Find Previous across all open tabs | Done |
-| Find All across all open tabs, with a list of results | Planned |
+| Find All across all open tabs, with a list of results | Done |
 | Rename the application to Notepad3, with its own version numbers (from 1.0.0) | Done |
 
 ### Tabs
@@ -68,6 +68,16 @@ Turn on "All open tabs" in the Find dialog (Ctrl+F), and Find Next and Find Prev
 - After the last tab you are asked once whether to restart at the first one, and only if there is something to find there. "Don't wrap around" stops at the last tab instead. Tick "Don't display this message again" in the question and the search restarts without asking, in one tab or in all; Settings > Ask Before Search Wraps Around turns the question back on.
 - The option also applies to F3, Shift+F3, Ctrl+F3 and Ctrl+Shift+F3 while the dialog is closed, and it's saved with the other settings (`FindAllTabs` in the settings file).
 - Select To Next and Select To Previous (F2, Shift+F2) stay in the current tab, and so does replacing. In the Replace dialog the option is called "Find in all open tabs", and is only used by Find Next and Find Previous there.
+
+### Find All
+
+"Find All" in the Find dialog lists every match in a panel below the editor: the tab's file name, the line number and the text of the line, one row per match. With "All open tabs" every tab is searched, in the order of the tab strip, otherwise only the current one. Match case, whole word, word start, regular expressions and transformed backslashes work as for Find Next.
+
+- Searching doesn't switch, scroll or change any tab. Double-click a row or press Enter on it to go to its tab and select the match. Space does the same and leaves the focus in the list, so you can step through the results with the arrow keys and Space.
+- The line above the list shows the search text and how many matches were found in how many tabs. A new Find All replaces the previous results. At most 10,000 rows are listed, and the line says so when there were more.
+- The results are not updated while you edit. If a row's match isn't where it was found any more, the first match on the same line is selected instead, or, if there is none, the line is shown and the panel says it no longer has a match. Closing a tab removes its rows.
+- Long lines are shortened around the match, and the indentation, tabs and control characters aren't shown.
+- Close the panel with its × button, or with Esc while the list has the focus. Drag its top edge to change its height, which is kept with the other settings (`FindAllHeight`). The results themselves are not kept.
 
 ### Shortcuts that changed
 

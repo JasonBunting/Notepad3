@@ -93,6 +93,7 @@
 #define IDD_SORT                        115
 #define IDC_TOGGLEFINDREPLACE           115
 #define IDC_FINDALLTABS                 116
+#define IDC_FINDALL                     117
 #define IDD_COLUMNWRAP                  116
 #define IDD_LINENUM                     117
 #define IDD_FIND                        118
@@ -408,6 +409,18 @@
 #define IDS_SESSION_WRITEERR            50047
 #define IDS_FIND_WRAPTABSFW             50048
 #define IDS_FIND_WRAPTABSRE             50049
+#define IDS_FINDALL_HEADER              50050
+#define IDS_FINDALL_MATCH1              50051
+#define IDS_FINDALL_MATCHES             50052
+#define IDS_FINDALL_INTAB               50053
+#define IDS_FINDALL_INTABS              50054
+#define IDS_FINDALL_NONECUR             50055
+#define IDS_FINDALL_NONEALL             50056
+#define IDS_FINDALL_LIMIT               50057
+#define IDS_FINDALL_GONE                50058
+#define IDS_FINDALL_COLFILE             50059
+#define IDS_FINDALL_COLLINE             50060
+#define IDS_FINDALL_COLTEXT             50061
 #define IDS_CMDLINEHELP                 60000
 
 // Next default values for new objects

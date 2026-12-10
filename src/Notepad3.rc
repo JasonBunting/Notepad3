@@ -632,7 +632,8 @@ BEGIN
                     BS_AUTOCHECKBOX | WS_TABSTOP,125,61,75,10
     DEFPUSHBUTTON   "&Find Next",IDOK,215,7,50,14
     PUSHBUTTON      "Find &Previous",IDC_FINDPREV,215,24,50,14
-    PUSHBUTTON      "Close",IDCANCEL,215,41,50,14
+    PUSHBUTTON      "Find &All",IDC_FINDALL,215,41,50,14
+    PUSHBUTTON      "Close",IDCANCEL,215,58,50,14
     CONTROL         "<a>Goto Replace (Ctrl+H)</a>",IDC_TOGGLEFINDREPLACE,
                     "SysLink",0x0,125,85,74,10
 END
@@ -1568,6 +1569,22 @@ BEGIN
     IDS_SESSION_WRITEERR    "The open tabs could not be kept for the next start, you can save your changes now.\nError writing to:\n%s"
     IDS_FIND_WRAPTABSFW     "Reached the end of the last tab, restarting search at the first tab."
     IDS_FIND_WRAPTABSRE     "Reached the beginning of the first tab, restarting search at the last tab."
+END
+
+STRINGTABLE
+BEGIN
+    IDS_FINDALL_HEADER      "Find All ""%s"" - %s"
+    IDS_FINDALL_MATCH1      "1 match"
+    IDS_FINDALL_MATCHES     "%s matches"
+    IDS_FINDALL_INTAB       "%s in 1 tab"
+    IDS_FINDALL_INTABS      "%s in %i tabs"
+    IDS_FINDALL_NONECUR     "no matches in the current tab"
+    IDS_FINDALL_NONEALL     "no matches in %i open tabs"
+    IDS_FINDALL_LIMIT       "%s, stopped at the limit"
+    IDS_FINDALL_GONE        "%s - line %s no longer has a match"
+    IDS_FINDALL_COLFILE     "File"
+    IDS_FINDALL_COLLINE     "Line"
+    IDS_FINDALL_COLTEXT     "Text"
 END
 
 STRINGTABLE
