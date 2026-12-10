@@ -13,7 +13,8 @@ This project is not affiliated with or endorsed by Florian Balmer. It is also un
 | Choice of Ctrl+Tab order: tab-strip order or most recently used | Done |
 | Tabs and unsaved text survive crashes, OS restarts and closing the window | Done |
 | Asks how to normalize files with inconsistent line endings | Done |
-| Search across all open tabs, with Find Next and Find All | Planned |
+| Find Next and Find Previous across all open tabs | Done |
+| Find All across all open tabs, with a list of results | Planned |
 | Rename the application to Notepad3, with its own version numbers (from 1.0.0) | Done |
 
 ### Tabs
@@ -58,6 +59,15 @@ If a file contains more than one kind of line ending, you are asked which one to
 - The status bar shows `Mixed` instead of the line ending type while the line endings are inconsistent. Click it to get the question again.
 - A file you leave as it is keeps its line endings when you save, for as long as its tab is open, also after a restart. The option "Ensure consistent line endings when saving" (File > Line Endings > Default) doesn't apply to it.
 - Read-only files, and files reloaded automatically, only show `Mixed`, as does text that becomes inconsistent while you edit. With the option above, you are asked when you save it.
+
+### Search in all open tabs
+
+Turn on "All open tabs" in the Find dialog (Ctrl+F), and Find Next and Find Previous continue in the other tabs when there are no more matches in the current one. It's off by default.
+
+- Tabs are searched in the order of the tab strip, as if they were one document. A tab without a match is skipped without being shown.
+- After the last tab you are asked once whether to restart at the first one, and only if there is something to find there. "Don't wrap around" stops at the last tab instead.
+- The option also applies to F3, Shift+F3, Ctrl+F3 and Ctrl+Shift+F3 while the dialog is closed, and it's saved with the other settings (`FindAllTabs` in the settings file).
+- Select To Next and Select To Previous (F2, Shift+F2) stay in the current tab, and so does replacing. In the Replace dialog the option is called "Find in all open tabs", and is only used by Find Next and Find Previous there.
 
 ### Shortcuts that changed
 

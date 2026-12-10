@@ -92,6 +92,7 @@
 #define IDC_REPLACEINSEL                114
 #define IDD_SORT                        115
 #define IDC_TOGGLEFINDREPLACE           115
+#define IDC_FINDALLTABS                 116
 #define IDD_COLUMNWRAP                  116
 #define IDD_LINENUM                     117
 #define IDD_FIND                        118
@@ -404,6 +405,8 @@
 #define IDS_SESSION_INCOMPLETE          50045
 #define IDS_SESSION_KEPT                50046
 #define IDS_SESSION_WRITEERR            50047
+#define IDS_FIND_WRAPTABSFW             50048
+#define IDS_FIND_WRAPTABSRE             50049
 #define IDS_CMDLINEHELP                 60000
 
 // Next default values for new objects

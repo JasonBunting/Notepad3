@@ -38,6 +38,7 @@ typedef struct _editfindreplace
   BOOL bReplaceClose;
   BOOL bNoFindWrap;
   HWND hwnd;
+  BOOL bAllTabs; // Find Next and Find Previous continue in the other tabs
   //HANDLE hMRUFind;
   //HANDLE hMRUReplace;
 

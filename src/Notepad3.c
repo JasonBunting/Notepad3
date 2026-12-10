@@ -799,10 +799,15 @@ HWND InitInstance(HINSTANCE hInstance,LPSTR pszCmdLine,int nCmdShow)
   if (flagMatchText && lpMatchArg) {
     if (lstrlen(lpMatchArg) && SendMessage(hwndEdit,SCI_GETLENGTH,0,0)) {
 
+      BOOL bFindAllTabs;
       UINT cp = (UINT)SendMessage(hwndEdit,SCI_GETCODEPAGE,0,0);
       WideCharToMultiByte(cp,0,lpMatchArg,-1,efrData.szFind,COUNTOF(efrData.szFind),NULL,NULL);
       WideCharToMultiByte(CP_UTF8,0,lpMatchArg,-1,efrData.szFindUTF8,COUNTOF(efrData.szFindUTF8),NULL,NULL);
       cpLastFind = cp;
+
+      // Only in the file specified on the command line
+      bFindAllTabs = efrData.bAllTabs;
+      efrData.bAllTabs = FALSE;
 
       if (flagMatchText & 4)
         efrData.fuFlags |= SCFIND_REGEXP | SCFIND_POSIX;
@@ -821,6 +826,8 @@ HWND InitInstance(HINSTANCE hInstance,LPSTR pszCmdLine,int nCmdShow)
         EditFindNext(hwndEdit,&efrData,FALSE);
         EditEnsureSelectionVisible(hwndEdit);
       }
+
+      efrData.bAllTabs = bFindAllTabs;
     }
     GlobalFree(lpMatchArg);
   }
@@ -1889,6 +1896,16 @@ void MsgSize(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
 //=============================================================================
 //
+//  FindsInOtherTabs() - Find Next and Find Previous are useful in an empty tab
+//
+static BOOL FindsInOtherTabs()
+{
+  return(efrData.bAllTabs && Doc_GetCount() > 1);
+}
+
+
+//=============================================================================
+//
 //  MsgInitMenu() - Handles WM_INITMENU
 //
 //
@@ -2028,10 +2045,10 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
   //EnableCmd(hmenu,IDM_EDIT_INSERT_PATHNAME,!bReadOnly);
 
   i = (int)SendMessage(hwndEdit,SCI_GETLENGTH,0,0);
-  EnableCmd(hmenu,IDM_EDIT_FIND,i);
+  EnableCmd(hmenu,IDM_EDIT_FIND,i || FindsInOtherTabs());
   EnableCmd(hmenu,IDM_EDIT_SAVEFIND,i);
-  EnableCmd(hmenu,IDM_EDIT_FINDNEXT,i);
-  EnableCmd(hmenu,IDM_EDIT_FINDPREV,i && lstrlenA(efrData.szFind));
+  EnableCmd(hmenu,IDM_EDIT_FINDNEXT,i || FindsInOtherTabs());
+  EnableCmd(hmenu,IDM_EDIT_FINDPREV,(i || FindsInOtherTabs()) && lstrlenA(efrData.szFind));
   EnableCmd(hmenu,IDM_EDIT_REPLACE,i /*&& !bReadOnly*/);
   EnableCmd(hmenu,IDM_EDIT_REPLACENEXT,i);
   EnableCmd(hmenu,IDM_EDIT_SELTONEXT,i && lstrlenA(efrData.szFind));
@@ -3383,7 +3400,9 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
     case IDM_EDIT_SELTONEXT:
     case IDM_EDIT_SELTOPREV:
 
-      if (SendMessage(hwndEdit,SCI_GETLENGTH,0,0) == 0)
+      if (SendMessage(hwndEdit,SCI_GETLENGTH,0,0) == 0 &&
+          !((LOWORD(wParam) == IDM_EDIT_FINDNEXT || LOWORD(wParam) == IDM_EDIT_FINDPREV) &&
+            FindsInOtherTabs()))
         break;
 
       if (!lstrlenA(efrData.szFind)) {
@@ -5048,6 +5067,9 @@ void LoadSettings()
   efrData.bNoFindWrap = IniSectionGetInt(pIniSection,L"NoFindWrap",0);
   if (efrData.bNoFindWrap) efrData.bNoFindWrap = TRUE;
 
+  efrData.bAllTabs = IniSectionGetInt(pIniSection,L"FindAllTabs",0);
+  if (efrData.bAllTabs) efrData.bAllTabs = TRUE;
+
   if (!IniSectionGetString(pIniSection,L"OpenWithDir",L"",
         tchOpenWithDir,COUNTOF(tchOpenWithDir)))
     SHGetSpecialFolderPath(NULL,tchOpenWithDir,CSIDL_DESKTOPDIRECTORY,TRUE);
@@ -5354,6 +5376,7 @@ void SaveSettings(BOOL bSaveSettingsNow)
   IniSectionSetInt(pIniSection,L"CloseFind",efrData.bFindClose);
   IniSectionSetInt(pIniSection,L"CloseReplace",efrData.bReplaceClose);
   IniSectionSetInt(pIniSection,L"NoFindWrap",efrData.bNoFindWrap);
+  IniSectionSetInt(pIniSection,L"FindAllTabs",efrData.bAllTabs);
   PathRelativeToApp(tchOpenWithDir,wchTmp,COUNTOF(wchTmp),FALSE,TRUE,flagPortableMyDocs);
   IniSectionSetString(pIniSection,L"OpenWithDir",wchTmp);
   PathRelativeToApp(tchFavoritesDir,wchTmp,COUNTOF(wchTmp),FALSE,TRUE,flagPortableMyDocs);
@@ -6150,7 +6173,7 @@ void UpdateToolbar()
   EnableTool(IDT_EDIT_PASTE,SendMessage(hwndEdit,SCI_CANPASTE,0,0) /*&& !bReadOnly*/);
 
   i = (int)SendMessage(hwndEdit,SCI_GETLENGTH,0,0);
-  EnableTool(IDT_EDIT_FIND,i);
+  EnableTool(IDT_EDIT_FIND,i || FindsInOtherTabs());
   //EnableTool(IDT_EDIT_FINDNEXT,i);
   //EnableTool(IDT_EDIT_FINDPREV,i && lstrlen(efrData.szFind));
   EnableTool(IDT_EDIT_REPLACE,i /*&& !bReadOnly*/);

@@ -54,6 +54,18 @@ Inconsistent Line Endings
   consistent line endings when saving" is turned on.
 
 
+Search in all Open Tabs
+
+  With the option "All open tabs" in the Find dialog, Find Next (F3)
+  and Find Previous (Shift+F3) continue in the other tabs, in the order
+  of the tab strip. Tabs without a match are skipped. After the last tab
+  you are asked whether to restart at the first one, unless the option
+  "Don't wrap around" is turned on.
+
+  Replacing, and Select To Next and Previous (F2, Shift+F2), stay in the
+  current tab.
+
+
 New in Version 4.2.25 (released May 06, 2011)
 
   - "Align Lines" with several options (Alt+J)

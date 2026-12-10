@@ -32,6 +32,7 @@
 #include "edit.h"
 #include "styles.h"
 #include "document.h"
+#include "tabs.h"
 #include "dialogs.h"
 #include "helpers.h"
 #include "resource.h"
@@ -45,6 +46,8 @@ extern DWORD dwLastIOError;
 extern HWND hDlgFindReplace;
 extern UINT cpLastFind;
 extern BOOL bReplaceInitialized;
+
+void DocActivate(DOCUMENT*);
 
 static EDITFINDREPLACE efrSave;
 static BOOL bSwitchedFindReplace = FALSE;
@@ -4945,6 +4948,9 @@ INT_PTR CALLBACK EditFindReplaceDlgProcW(HWND hwnd,UINT umsg,WPARAM wParam,LPARA
         if (lpefr->bNoFindWrap)
           CheckDlgButton(hwnd,IDC_NOWRAP,BST_CHECKED);
 
+        if (lpefr->bAllTabs)
+          CheckDlgButton(hwnd,IDC_FINDALLTABS,BST_CHECKED);
+
         if (GetDlgItem(hwnd,IDC_REPLACE)) {
           if (bSwitchedFindReplace) {
             if (lpefr->bFindClose)
@@ -5081,6 +5087,8 @@ INT_PTR CALLBACK EditFindReplaceDlgProcW(HWND hwnd,UINT umsg,WPARAM wParam,LPARA
             (IsDlgButtonChecked(hwnd,IDC_FINDTRANSFORMBS) == BST_CHECKED) ? TRUE : FALSE;
 
           lpefr->bNoFindWrap = (IsDlgButtonChecked(hwnd,IDC_NOWRAP) == BST_CHECKED) ? TRUE : FALSE;
+
+          lpefr->bAllTabs = (IsDlgButtonChecked(hwnd,IDC_FINDALLTABS) == BST_CHECKED) ? TRUE : FALSE;
 
           if (bIsFindDlg) {
             lpefr->bFindClose = (IsDlgButtonChecked(hwnd,IDC_FINDCLOSE) == BST_CHECKED) ? TRUE : FALSE;
@@ -5294,6 +5302,117 @@ HWND EditFindReplaceDlg(HWND hwnd,LPCEDITFINDREPLACE lpefr,BOOL bReplace)
 
 //=============================================================================
 //
+//  EditFindInDoc() - Finds the first match from cpMin to cpMax, the last one if
+//                    cpMax is lower. Doesn't change the document or its view.
+//
+static BOOL EditFindInDoc(const DOCUMENT *pDoc,LPCEDITFINDREPLACE lpefr,
+                          int cpMin,int cpMax,struct CharacterRange *pMatch)
+{
+  struct TextToFind ttf;
+  UINT cp = (UINT)SendMessage(pDoc->hwndEdit,SCI_GETCODEPAGE,0,0);
+  WCHAR wszFind[512];
+  WCHAR wszBack[512];
+  char szFind[3*512];
+
+  // Each tab has its own code page. A text that can't be converted can't be in
+  // the document either, and its default characters must not be found instead.
+  if (!MultiByteToWideChar(CP_UTF8,0,lpefr->szFindUTF8,-1,wszFind,COUNTOF(wszFind)) ||
+      !WideCharToMultiByte(cp,0,wszFind,-1,szFind,COUNTOF(szFind),NULL,NULL) ||
+      !MultiByteToWideChar(cp,0,szFind,-1,wszBack,COUNTOF(wszBack)) ||
+      wcscmp(wszFind,wszBack) != 0)
+    return FALSE;
+
+  if (lpefr->bTransformBS)
+    TransformBackslashes(szFind,(lpefr->fuFlags & SCFIND_REGEXP),cp);
+
+  if (lstrlenA(szFind) == 0)
+    return FALSE;
+
+  ZeroMemory(&ttf,sizeof(ttf));
+  ttf.chrg.cpMin = cpMin;
+  ttf.chrg.cpMax = cpMax;
+  ttf.lpstrText = szFind;
+
+  if (SendMessage(pDoc->hwndEdit,SCI_FINDTEXT,lpefr->fuFlags,(LPARAM)&ttf) == -1)
+    return FALSE;
+
+  *pMatch = ttf.chrgText;
+  return TRUE;
+}
+
+
+//=============================================================================
+//
+//  EditFindInTabs() - Find Next or Find Previous through all tabs, in the order
+//                     of the tab strip, as if they were one document.
+//                     Only the tab with the match is activated.
+//
+static BOOL EditFindInTabs(LPCEDITFINDREPLACE lpefr,BOOL bForward)
+{
+  struct CharacterRange match;
+  int cDocs = Doc_GetCount();
+  int iStart = Doc_GetIndex(pCurDoc);
+  int i;
+
+  // The active document comes first and last: from the caret, and completely
+  for (i = 0; i <= cDocs; i++) {
+
+    int iDoc = bForward ? iStart + i : iStart - i;
+    BOOL bWrapped = (iDoc < 0 || iDoc >= cDocs);
+    DOCUMENT *pDoc = Doc_Get((iDoc + cDocs) % cDocs);
+    int iLength = (int)SendMessage(pDoc->hwndEdit,SCI_GETLENGTH,0,0);
+    int cpMin = bForward ? 0 : iLength;
+
+    if (bWrapped && lpefr->bNoFindWrap)
+      break;
+
+    if (i == 0)
+      cpMin = (int)SendMessage(pDoc->hwndEdit,
+                bForward ? SCI_GETSELECTIONEND : SCI_GETSELECTIONSTART,0,0);
+
+    if (!EditFindInDoc(pDoc,lpefr,cpMin,bForward ? iLength : 0,&match))
+      continue;
+
+    // Only ask if there's something to be found
+    if (bWrapped) {
+
+      if (IDOK != InfoBox(MBOKCANCEL,
+                    bForward ? L"MsgFindWrap1" : L"MsgFindWrap2",
+                    bForward ? IDS_FIND_WRAPTABSFW : IDS_FIND_WRAPTABSRE))
+        return FALSE;
+
+      // The main window isn't disabled if the question belongs to the find
+      // dialog, so the tab may have been closed or edited in the meantime
+      if (Doc_GetIndex(pDoc) == -1)
+        return FALSE;
+      iLength = (int)SendMessage(pDoc->hwndEdit,SCI_GETLENGTH,0,0);
+      if (!EditFindInDoc(pDoc,lpefr,bForward ? 0 : iLength,bForward ? iLength : 0,&match))
+        return FALSE;
+    }
+
+    // The editor gets its size when it's shown, so scroll to the match after that
+    DocActivate(pDoc);
+    EditSelectEx(pDoc->hwndEdit,match.cpMin,match.cpMax);
+    return TRUE;
+  }
+
+  InfoBox(0,L"MsgNotFound",IDS_NOTFOUND);
+  return FALSE;
+}
+
+
+//=============================================================================
+//
+//  EditCanFindInTabs() - Don't switch tabs below a question about the active one
+//
+static BOOL EditCanFindInTabs(LPCEDITFINDREPLACE lpefr)
+{
+  return (lpefr->bAllTabs && Doc_GetCount() > 1 && IsWindowEnabled(hwndMain));
+}
+
+
+//=============================================================================
+//
 //  EditFindNext()
 //
 BOOL EditFindNext(HWND hwnd,LPCEDITFINDREPLACE lpefr,BOOL fExtendSelection)
@@ -5307,6 +5426,10 @@ BOOL EditFindNext(HWND hwnd,LPCEDITFINDREPLACE lpefr,BOOL fExtendSelection)
 
   if (!lstrlenA(lpefr->szFind))
     return /*EditFindReplaceDlg(hwnd,lpefr,FALSE)*/FALSE;
+
+  // A selection can't be extended into another tab
+  if (!fExtendSelection && EditCanFindInTabs(lpefr))
+    return EditFindInTabs(lpefr,TRUE);
 
   lstrcpynA(szFind2,lpefr->szFind,COUNTOF(szFind2));
   if (lpefr->bTransformBS)
@@ -5373,6 +5496,10 @@ BOOL EditFindPrev(HWND hwnd,LPCEDITFINDREPLACE lpefr,BOOL fExtendSelection)
 
   if (!lstrlenA(lpefr->szFind))
     return /*EditFindReplaceDlg(hwnd,lpefr,FALSE)*/FALSE;
+
+  // A selection can't be extended into another tab
+  if (!fExtendSelection && EditCanFindInTabs(lpefr))
+    return EditFindInTabs(lpefr,FALSE);
 
   lstrcpynA(szFind2,lpefr->szFind,COUNTOF(szFind2));
   if (lpefr->bTransformBS)

@@ -627,6 +627,8 @@ BEGIN
                     WS_TABSTOP,125,37,75,10
     CONTROL         "C&lose after find",IDC_FINDCLOSE,"Button",
                     BS_AUTOCHECKBOX | WS_TABSTOP,125,49,65,10
+    CONTROL         "All &open tabs",IDC_FINDALLTABS,"Button",
+                    BS_AUTOCHECKBOX | WS_TABSTOP,125,61,75,10
     DEFPUSHBUTTON   "&Find Next",IDOK,215,7,50,14
     PUSHBUTTON      "Find &Previous",IDC_FINDPREV,215,24,50,14
     PUSHBUTTON      "Close",IDCANCEL,215,41,50,14
@@ -660,6 +662,8 @@ BEGIN
                     WS_TABSTOP,125,66,75,10
     CONTROL         "C&lose after replace",IDC_FINDCLOSE,"Button",
                     BS_AUTOCHECKBOX | WS_TABSTOP,125,78,77,10
+    CONTROL         "Find in all &open tabs",IDC_FINDALLTABS,"Button",
+                    BS_AUTOCHECKBOX | WS_TABSTOP,125,90,85,10
     DEFPUSHBUTTON   "&Find Next",IDOK,215,7,50,14
     PUSHBUTTON      "Find &Previous",IDC_FINDPREV,215,24,50,14
     PUSHBUTTON      "&Replace",IDC_REPLACE,215,41,50,14
@@ -1561,6 +1565,8 @@ BEGIN
     IDS_SESSION_INCOMPLETE  "These tabs could not be restored, or only without their unsaved changes:%s"
     IDS_SESSION_KEPT        "The previous session data was kept in:\n%s"
     IDS_SESSION_WRITEERR    "The open tabs could not be kept for the next start, you can save your changes now.\nError writing to:\n%s"
+    IDS_FIND_WRAPTABSFW     "Reached the end of the last tab, restarting search at the first tab."
+    IDS_FIND_WRAPTABSRE     "Reached the beginning of the first tab, restarting search at the last tab."
 END
 
 STRINGTABLE
