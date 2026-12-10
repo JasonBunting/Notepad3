@@ -170,6 +170,8 @@
 #define CMD_COPYWINPOS                  20033
 #define CMD_DEFAULTWINPOS               20034
 #define CMD_OPENINIFILE                 20035
+#define CMD_NEXTTAB                     20036
+#define CMD_PREVTAB                     20037
 #define IDM_FILE_NEW                    40000
 #define IDM_FILE_OPEN                   40001
 #define IDM_FILE_REVERT                 40002
@@ -192,6 +194,7 @@
 #define IDM_FILE_MANAGEFAV              40019
 #define IDM_FILE_RECENT                 40020
 #define IDM_FILE_EXIT                   40021
+#define IDM_FILE_CLOSETAB               40022
 #define IDM_ENCODING_ANSI               40100
 #define IDM_ENCODING_UNICODE            40101
 #define IDM_ENCODING_UNICODEREV         40102
@@ -322,6 +325,7 @@
 #define IDM_VIEW_STATUSBAR              40442
 #define IDM_VIEW_SAVESETTINGS           40443
 #define IDM_VIEW_SAVESETTINGSNOW        40444
+#define IDM_VIEW_RECENTTABORDER         40445
 #define IDM_HELP_ABOUT                  40500
 #define IDM_TRAY_RESTORE                40600
 #define IDM_TRAY_EXIT                   40601
@@ -391,6 +395,7 @@
 #define IDS_WRITEINI_FAIL               50038
 #define IDS_SETTINGSNOTSAVED            50039
 #define IDS_EXPORT_FAIL                 50040
+#define IDS_ERR_FILEINTAB               50041
 #define IDS_CMDLINEHELP                 60000
 
 // Next default values for new objects

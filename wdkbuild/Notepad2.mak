@@ -100,6 +100,7 @@ OBJ= \
   $(OUTPUT)\Helpers.obj \
   $(OUTPUT)\Notepad2.obj \
   $(OUTPUT)\Styles.obj \
+  $(OUTPUT)\Tabs.obj \
   $(OUTPUT)\Print.obj \
   $(OUTPUT)\Notepad2.res
 
@@ -650,6 +651,16 @@ $(OUTPUT)\Styles.obj : \
   $(SRC)\Notepad2.h \
   $(SCI)\include\scintilla.h \
   $(SCI)\include\scilexer.h \
+  $(SRC)\Edit.h \
+  $(SRC)\Styles.h \
+  $(SRC)\resource.h
+
+$(OUTPUT)\Tabs.obj : \
+  $(SRC)\Tabs.c \
+  $(SRC)\Tabs.h \
+  $(SRC)\Document.h \
+  $(SRC)\Helpers.h \
+  $(SRC)\Notepad2.h \
   $(SRC)\Edit.h \
   $(SRC)\Styles.h \
   $(SRC)\resource.h

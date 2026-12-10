@@ -51,6 +51,9 @@
     <ClCompile Include="src\Styles.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\Tabs.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="scintilla\lexers\LexAsm.cxx">
       <Filter>Scintilla\lexers</Filter>
     </ClCompile>
@@ -210,6 +213,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\Styles.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Tabs.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\version.h">

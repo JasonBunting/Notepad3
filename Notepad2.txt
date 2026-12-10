@@ -526,8 +526,8 @@ Keyboard Shortcuts for Notepad2
 
   File
 
-    Ctrl+N                New file.
-    Ctrl+F4               Close file, identical with Ctrl+N.
+    Ctrl+N                New file in a new tab.
+    Ctrl+F4               Close tab.
     Ctrl+O                Open file.
     F5                    Reload file.
     F8                    Recode file.
@@ -541,6 +541,8 @@ Keyboard Shortcuts for Notepad2
     Ctrl+F6               Save file copy.
     Ctrl+P                Print file.
     Alt+H                 Open recent file.
+    Ctrl+Tab              Switch to next tab.
+    Ctrl+Shift+Tab        Switch to previous tab.
 
   Tools
 
@@ -584,7 +586,6 @@ Keyboard Shortcuts for Notepad2
     Ctrl+Space            Select word (or line).
     Ctrl+Backspace        Delete word before/left.
     Ctrl+Del              Delete word after/right.
-    Ctrl+Tab              Insert tabulator.
 
   Lines
 

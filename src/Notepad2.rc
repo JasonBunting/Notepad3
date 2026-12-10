@@ -73,6 +73,7 @@ BEGIN
         MENUITEM "Save &As...\tF6",             IDM_FILE_SAVEAS
         MENUITEM "Save &Copy...\tCtrl+F6",      IDM_FILE_SAVECOPY
         MENUITEM "&Read Only",                  IDM_FILE_READONLY
+        MENUITEM "Close Ta&b\tCtrl+F4",         IDM_FILE_CLOSETAB
         MENUITEM SEPARATOR
         POPUP "&Launch"
         BEGIN
@@ -310,6 +311,7 @@ BEGIN
             MENUITEM "&Minimize Notepad2",          IDM_VIEW_ESCMINIMIZE
             MENUITEM "E&xit Notepad2",              IDM_VIEW_ESCEXIT
         END
+        MENUITEM "Recently Used Ta&b Order",    IDM_VIEW_RECENTTABORDER
         MENUITEM "Sa&ve Before Running Tools",  IDM_VIEW_SAVEBEFORERUNNINGTOOLS
 
         MENUITEM "Remember Recent F&iles",      IDM_VIEW_NOSAVERECENT
@@ -505,8 +507,7 @@ BEGIN
     VK_F3,          CMD_FINDPREVSEL,        VIRTKEY, SHIFT, CONTROL,
                                                     NOINVERT
     VK_F4,          IDM_EDIT_REPLACENEXT,   VIRTKEY, NOINVERT
-    VK_F4,          IDM_FILE_NEW,           VIRTKEY, CONTROL, NOINVERT
-    VK_F4,          IDM_FILE_NEW,           VIRTKEY, CONTROL, NOINVERT
+    VK_F4,          IDM_FILE_CLOSETAB,      VIRTKEY, CONTROL, NOINVERT
     VK_F5,          IDM_FILE_REVERT,        VIRTKEY, NOINVERT
     VK_F5,          IDM_EDIT_INSERT_SHORTDATE, VIRTKEY, CONTROL, NOINVERT
     VK_F5,          IDM_VIEW_CHANGENOTIFY,  VIRTKEY, ALT, NOINVERT
@@ -541,7 +542,9 @@ BEGIN
     VK_SUBTRACT,    IDM_VIEW_ZOOMOUT,       VIRTKEY, CONTROL, NOINVERT
     VK_SUBTRACT,    CMD_DECLINELIMIT,       VIRTKEY, ALT, NOINVERT
     VK_SUBTRACT,    CMD_DECREASENUM,        VIRTKEY, CONTROL, ALT, NOINVERT
-    VK_TAB,         CMD_CTRLTAB,            VIRTKEY, CONTROL, NOINVERT
+    VK_TAB,         CMD_NEXTTAB,            VIRTKEY, CONTROL, NOINVERT
+    VK_TAB,         CMD_PREVTAB,            VIRTKEY, SHIFT, CONTROL,
+                                                    NOINVERT
     VK_UP,          IDM_EDIT_MOVELINEUP,    VIRTKEY, SHIFT, CONTROL,
                                                     NOINVERT
     "W",            IDM_VIEW_WORDWRAP,      VIRTKEY, CONTROL, NOINVERT
@@ -1525,6 +1528,7 @@ BEGIN
     IDS_WRITEINI_FAIL       "Error writing settings to configuration file."
     IDS_SETTINGSNOTSAVED    "No existing configuration file was found.\nTo keep your style modifications, save settings now (F7) or go back to scheme configuration (Ctrl+F12) and export your styles."
     IDS_EXPORT_FAIL         "Error exporting style settings to ""%s""."
+    IDS_ERR_FILEINTAB       """%s"" is already open in another tab."
 END
 
 STRINGTABLE

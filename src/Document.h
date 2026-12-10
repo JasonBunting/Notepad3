@@ -44,6 +44,8 @@ typedef struct _document
   int        iWrapCol;                // last column wrap width, 0 if unset
 
   // File change notification
+  int        iFileWatchingMode;       // 0 off, 1 ask, 2 reload
+  BOOL       bChangePending;          // changed, but not yet told to the user
   HANDLE     hChangeHandle;
   BOOL       bRunningWatch;
   BOOL       dwChangeNotifyTime;

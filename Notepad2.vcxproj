@@ -128,6 +128,7 @@
     <ClCompile Include="src\Notepad2.c" />
     <ClCompile Include="src\Print.cpp" />
     <ClCompile Include="src\Styles.c" />
+    <ClCompile Include="src\Tabs.c" />
     <ClCompile Include="scintilla\lexers\LexAsm.cxx" />
     <ClCompile Include="scintilla\lexers\LexConf.cxx" />
     <ClCompile Include="scintilla\lexers\LexCPP.cxx" />
@@ -183,6 +184,7 @@
     <ClInclude Include="src\Notepad2.h" />
     <ClInclude Include="src\resource.h" />
     <ClInclude Include="src\Styles.h" />
+    <ClInclude Include="src\Tabs.h" />
     <ClInclude Include="src\version.h" />
     <ClInclude Include="scintilla\include\ILexer.h" />
     <ClInclude Include="scintilla\include\Platform.h" />

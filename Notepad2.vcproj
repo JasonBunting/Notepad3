@@ -129,6 +129,9 @@
 			<File
 				RelativePath="src\Styles.c">
 			</File>
+			<File
+				RelativePath="src\Tabs.c">
+			</File>
 		</Filter>
 		<Filter
 			Name="Header Files"
@@ -150,6 +153,9 @@
 			</File>
 			<File
 				RelativePath="src\Styles.h">
+			</File>
+			<File
+				RelativePath="src\Tabs.h">
 			</File>
 			<File
 				RelativePath="src\resource.h">

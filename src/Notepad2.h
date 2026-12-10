@@ -23,9 +23,13 @@
 //==== Main Window ============================================================
 #define WC_NOTEPAD2 L"Notepad2"
 
+// Window property, tells a window with tabs from the original Notepad2
+#define PROP_NOTEPAD2_TABS L"Notepad2Tabs"
+
 
 //==== Data Type for WM_COPYDATA ==============================================
 #define DATA_NOTEPAD2_PARAMS 0xFB10
+#define DATA_NOTEPAD2_HASFILE 0xFB11 // data is a full path, TRUE if open in a tab
 typedef struct np2params {
 
   int   flagFileSpecified;
@@ -65,6 +69,7 @@ typedef struct np2params {
 #define IDC_EDITFRAME    0xFB04
 #define IDC_FILENAME     0xFB05
 #define IDC_REUSELOCK    0xFB06
+#define IDC_TABBAR       0xFB07
 
 
 //==== Statusbar ==============================================================
@@ -99,12 +104,11 @@ typedef struct np2params {
 BOOL InitApplication(HINSTANCE);
 HWND InitInstance(HINSTANCE,LPSTR,int);
 BOOL ActivatePrevInst();
-BOOL RelaunchMultiInst();
+void BuildFileList();
 BOOL RelaunchElevated();
 void SnapToDefaultPos(HWND);
 void ShowNotifyIcon(HWND,BOOL);
 void SetNotifyIconTitle(HWND);
-void InstallFileWatching(LPCWSTR);
 void CALLBACK WatchTimerProc(HWND,UINT,UINT_PTR,DWORD);
 void CALLBACK PasteBoardTimer(HWND,UINT,UINT_PTR,DWORD);
 
@@ -121,6 +125,7 @@ int  CreateIniFile();
 int  CreateIniFileEx(LPCWSTR);
 
 
+void UpdateWindowTitle();
 void UpdateStatusbar();
 void UpdateToolbar();
 void UpdateLineNumberWidth();
@@ -128,6 +133,7 @@ void UpdateLineNumberWidth();
 
 BOOL FileIO(BOOL,LPCWSTR,BOOL,int*,int*,BOOL*,BOOL*,BOOL*,BOOL);
 BOOL FileLoad(BOOL,BOOL,BOOL,BOOL,LPCWSTR);
+#define FILELOAD_ALREADYOPEN 2 // returned by FileLoad() if it only switched tabs
 BOOL FileSave(BOOL,BOOL,BOOL,BOOL);
 BOOL OpenFileDlg(HWND,LPWSTR,int,LPCWSTR);
 BOOL SaveFileDlg(HWND,LPWSTR,int,LPCWSTR);
