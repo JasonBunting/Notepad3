@@ -28,6 +28,8 @@
 #include "scintilla.h"
 #include "notepad2.h"
 #include "edit.h"
+#include "styles.h"
+#include "document.h"
 #include "dlapi.h"
 #include "dialogs.h"
 #include "helpers.h"
@@ -45,7 +47,6 @@ extern int fNoFileVariables;
 extern BOOL bNoEncodingTags;
 extern BOOL bFixLineEndings;
 extern BOOL bAutoStripBlanks;
-extern WCHAR szCurFile[MAX_PATH+40];
 
 
 //=============================================================================
@@ -393,8 +394,8 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
                 bQuickExit = TRUE;
               }
 
-              if (lstrlen(szCurFile)) {
-                lstrcpy(wchDirectory,szCurFile);
+              if (lstrlen(pCurDoc->szCurFile)) {
+                lstrcpy(wchDirectory,pCurDoc->szCurFile);
                 PathRemoveFileSpec(wchDirectory);
               }
 
@@ -628,8 +629,8 @@ BOOL OpenWithDlg(HWND hwnd,LPCWSTR lpstrFile)
     WCHAR szParam[MAX_PATH];
     WCHAR wchDirectory[MAX_PATH] = L"";
 
-    if (lstrlen(szCurFile)) {
-      lstrcpy(wchDirectory,szCurFile);
+    if (lstrlen(pCurDoc->szCurFile)) {
+      lstrcpy(wchDirectory,pCurDoc->szCurFile);
       PathRemoveFileSpec(wchDirectory);
     }
 
@@ -1738,10 +1739,6 @@ BOOL LongLineSettingsDlg(HWND hwnd,UINT uidDlg,int *iNumber)
 //            103 Check
 //            104 Check
 //
-extern int iTabWidth;
-extern int iIndentWidth;
-extern BOOL bTabsAsSpaces;
-extern BOOL bTabIndents;
 extern BOOL bBackspaceUnindents;
 
 INT_PTR CALLBACK TabSettingsDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
@@ -1753,16 +1750,16 @@ INT_PTR CALLBACK TabSettingsDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPa
     case WM_INITDIALOG:
       {
 
-        SetDlgItemInt(hwnd,100,iTabWidth,FALSE);
+        SetDlgItemInt(hwnd,100,pCurDoc->iTabWidth,FALSE);
         SendDlgItemMessage(hwnd,100,EM_LIMITTEXT,15,0);
 
-        SetDlgItemInt(hwnd,101,iIndentWidth,FALSE);
+        SetDlgItemInt(hwnd,101,pCurDoc->iIndentWidth,FALSE);
         SendDlgItemMessage(hwnd,101,EM_LIMITTEXT,15,0);
 
-        if (bTabsAsSpaces)
+        if (pCurDoc->bTabsAsSpaces)
           CheckDlgButton(hwnd,102,BST_CHECKED);
 
-        if (bTabIndents)
+        if (pCurDoc->bTabIndents)
           CheckDlgButton(hwnd,103,BST_CHECKED);
 
         if (bBackspaceUnindents)
@@ -1788,12 +1785,12 @@ INT_PTR CALLBACK TabSettingsDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPa
 
           if (fTranslated1 && fTranslated2)
           {
-            iTabWidth = iNewTabWidth;
-            iIndentWidth = iNewIndentWidth;
+            pCurDoc->iTabWidth = iNewTabWidth;
+            pCurDoc->iIndentWidth = iNewIndentWidth;
 
-            bTabsAsSpaces = (IsDlgButtonChecked(hwnd,102)) ? TRUE : FALSE;
+            pCurDoc->bTabsAsSpaces = (IsDlgButtonChecked(hwnd,102)) ? TRUE : FALSE;
 
-            bTabIndents = (IsDlgButtonChecked(hwnd,103)) ? TRUE : FALSE;
+            pCurDoc->bTabIndents = (IsDlgButtonChecked(hwnd,103)) ? TRUE : FALSE;
 
             bBackspaceUnindents = (IsDlgButtonChecked(hwnd,104)) ? TRUE : FALSE;
 

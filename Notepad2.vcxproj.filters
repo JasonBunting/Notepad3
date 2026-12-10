@@ -194,6 +194,9 @@
     <ClInclude Include="src\Dlapi.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\Document.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\Edit.h">
       <Filter>Header Files</Filter>
     </ClInclude>

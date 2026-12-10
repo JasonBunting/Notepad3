@@ -30,6 +30,7 @@
 #include "notepad2.h"
 #include "edit.h"
 #include "styles.h"
+#include "document.h"
 #include "dialogs.h"
 #include "helpers.h"
 #include "resource.h"
@@ -278,7 +279,6 @@ HWND EditCreate(HWND hwndParent)
 //  EditSetNewText()
 //
 extern BOOL bFreezeAppTitle;
-extern FILEVARS fvCurFile;
 
 void EditSetNewText(HWND hwnd,char* lpstrText,DWORD cbText)
 {
@@ -295,7 +295,7 @@ void EditSetNewText(HWND hwnd,char* lpstrText,DWORD cbText)
   SendMessage(hwnd,SCI_SETSCROLLWIDTH,2048,0);
   SendMessage(hwnd,SCI_SETXOFFSET,0,0);
 
-  FileVars_Apply(hwnd,&fvCurFile);
+  FileVars_Apply(hwnd,&pCurDoc->fvCurFile);
 
   if (cbText > 0)
     SendMessage(hwnd,SCI_ADDTEXT,cbText,(LPARAM)lpstrText);
@@ -1242,7 +1242,7 @@ BOOL EditLoadFile(
   *iEncoding = CPI_DEFAULT;
 
   if (cbData == 0) {
-    FileVars_Init(NULL,0,&fvCurFile);
+    FileVars_Init(NULL,0,&pCurDoc->fvCurFile);
     *iEOLMode = iLineEndings[iDefaultEOLMode];
     if (iSrcEncoding == -1) {
       if (bLoadASCIIasUTF8)
@@ -1298,23 +1298,23 @@ BOOL EditLoadFile(
     GlobalFree(lpData);
     SendMessage(hwnd,SCI_SETCODEPAGE,SC_CP_UTF8,0);
     EditSetNewText(hwnd,"",0);
-    FileVars_Init(lpDataUTF8,cbData-1,&fvCurFile);
+    FileVars_Init(lpDataUTF8,cbData-1,&pCurDoc->fvCurFile);
     EditSetNewText(hwnd,lpDataUTF8,cbData-1);
     *iEOLMode = EditDetectEOLMode(hwnd,lpDataUTF8,cbData-1);
     GlobalFree(lpDataUTF8);
   }
 
   else {
-    FileVars_Init(lpData,cbData,&fvCurFile);
+    FileVars_Init(lpData,cbData,&pCurDoc->fvCurFile);
     if (!bSkipEncodingDetection && (iSrcEncoding == -1 || iSrcEncoding == CPI_UTF8 || iSrcEncoding == CPI_UTF8SIGN) &&
             ((IsUTF8Signature(lpData) ||
-              FileVars_IsUTF8(&fvCurFile) ||
+              FileVars_IsUTF8(&pCurDoc->fvCurFile) ||
               (iSrcEncoding == CPI_UTF8 || iSrcEncoding == CPI_UTF8SIGN) ||
               (IsUTF8(lpData,cbData) &&
               (((UTF8_mbslen_bytes(UTF8StringStart(lpData)) - 1 !=
                 UTF8_mbslen(UTF8StringStart(lpData),IsUTF8Signature(lpData) ? cbData-3 : cbData)) ||
                 mEncoding[_iDefaultEncoding].uFlags & NCP_UTF8 ||
-                bLoadASCIIasUTF8))))) && !(FileVars_IsNonUTF8(&fvCurFile) &&
+                bLoadASCIIasUTF8))))) && !(FileVars_IsNonUTF8(&pCurDoc->fvCurFile) &&
                   (iSrcEncoding != CPI_UTF8 && iSrcEncoding != CPI_UTF8SIGN)))
     {
       SendMessage(hwnd,SCI_SETCODEPAGE,SC_CP_UTF8,0);
@@ -1341,9 +1341,9 @@ BOOL EditLoadFile(
       if (iSrcEncoding != -1)
         *iEncoding = iSrcEncoding;
       else {
-        *iEncoding = FileVars_GetEncoding(&fvCurFile);
+        *iEncoding = FileVars_GetEncoding(&pCurDoc->fvCurFile);
         if (*iEncoding == -1) {
-          if (fvCurFile.mask & FV_ENCODING)
+          if (pCurDoc->fvCurFile.mask & FV_ENCODING)
             *iEncoding = CPI_DEFAULT;
           else {
             if (iWeakSrcEncoding == -1)
@@ -6607,65 +6607,58 @@ BOOL FileVars_Init(char *lpData,DWORD cbData,LPFILEVARS lpfv) {
 //
 //  FileVars_Apply()
 //
-extern int iTabWidth;
 extern int iTabWidthG;
-extern int iIndentWidth;
 extern int iIndentWidthG;
-extern BOOL bTabsAsSpaces;
 extern BOOL bTabsAsSpacesG;
-extern BOOL bTabIndents;
 extern BOOL bTabIndentsG;
-extern int fWordWrap;
 extern int fWordWrapG;
 extern int iWordWrapMode;
-extern int iLongLinesLimit;
 extern int iLongLinesLimitG;
-extern int iWrapCol;
 
 BOOL FileVars_Apply(HWND hwnd,LPFILEVARS lpfv) {
 
   if (lpfv->mask & FV_TABWIDTH)
-    iTabWidth = lpfv->iTabWidth;
+    pCurDoc->iTabWidth = lpfv->iTabWidth;
   else
-    iTabWidth = iTabWidthG;
-  SendMessage(hwnd,SCI_SETTABWIDTH,iTabWidth,0);
+    pCurDoc->iTabWidth = iTabWidthG;
+  SendMessage(hwnd,SCI_SETTABWIDTH,pCurDoc->iTabWidth,0);
 
   if (lpfv->mask & FV_INDENTWIDTH)
-    iIndentWidth = lpfv->iIndentWidth;
+    pCurDoc->iIndentWidth = lpfv->iIndentWidth;
   else if (lpfv->mask & FV_TABWIDTH)
-    iIndentWidth = 0;
+    pCurDoc->iIndentWidth = 0;
   else
-    iIndentWidth = iIndentWidthG;
-  SendMessage(hwnd,SCI_SETINDENT,iIndentWidth,0);
+    pCurDoc->iIndentWidth = iIndentWidthG;
+  SendMessage(hwnd,SCI_SETINDENT,pCurDoc->iIndentWidth,0);
 
   if (lpfv->mask & FV_TABSASSPACES)
-    bTabsAsSpaces = lpfv->bTabsAsSpaces;
+    pCurDoc->bTabsAsSpaces = lpfv->bTabsAsSpaces;
   else
-    bTabsAsSpaces = bTabsAsSpacesG;
-  SendMessage(hwnd,SCI_SETUSETABS,!bTabsAsSpaces,0);
+    pCurDoc->bTabsAsSpaces = bTabsAsSpacesG;
+  SendMessage(hwnd,SCI_SETUSETABS,!pCurDoc->bTabsAsSpaces,0);
 
   if (lpfv->mask & FV_TABINDENTS)
-    bTabIndents = lpfv->bTabIndents;
+    pCurDoc->bTabIndents = lpfv->bTabIndents;
   else
-    bTabIndents = bTabIndentsG;
-  SendMessage(hwndEdit,SCI_SETTABINDENTS,bTabIndents,0);
+    pCurDoc->bTabIndents = bTabIndentsG;
+  SendMessage(hwndEdit,SCI_SETTABINDENTS,pCurDoc->bTabIndents,0);
 
   if (lpfv->mask & FV_WORDWRAP)
-    fWordWrap = lpfv->fWordWrap;
+    pCurDoc->fWordWrap = lpfv->fWordWrap;
   else
-    fWordWrap = fWordWrapG;
-  if (!fWordWrap)
+    pCurDoc->fWordWrap = fWordWrapG;
+  if (!pCurDoc->fWordWrap)
     SendMessage(hwndEdit,SCI_SETWRAPMODE,SC_WRAP_NONE,0);
   else
     SendMessage(hwndEdit,SCI_SETWRAPMODE,(iWordWrapMode == 0) ? SC_WRAP_WORD : SC_WRAP_CHAR,0);
 
   if (lpfv->mask & FV_LONGLINESLIMIT)
-    iLongLinesLimit = lpfv->iLongLinesLimit;
+    pCurDoc->iLongLinesLimit = lpfv->iLongLinesLimit;
   else
-    iLongLinesLimit = iLongLinesLimitG;
-  SendMessage(hwnd,SCI_SETEDGECOLUMN,iLongLinesLimit,0);
+    pCurDoc->iLongLinesLimit = iLongLinesLimitG;
+  SendMessage(hwnd,SCI_SETEDGECOLUMN,pCurDoc->iLongLinesLimit,0);
 
-  iWrapCol = 0;
+  pCurDoc->iWrapCol = 0;
 
   return(TRUE);
 }

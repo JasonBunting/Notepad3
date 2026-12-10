@@ -29,6 +29,7 @@
 #include "notepad2.h"
 #include "edit.h"
 #include "styles.h"
+#include "document.h"
 #include "dialogs.h"
 #include "helpers.h"
 #include "resource.h"
@@ -998,7 +999,6 @@ PEDITLEXER pLexArray[NUMLEXERS] =
 
 
 // Currently used lexer
-PEDITLEXER pLexCurrent = &lexDefault;
 COLORREF crCustom[16];
 BOOL bUse2ndDefaultStyle;
 BOOL fStylesModified = FALSE;
@@ -1604,7 +1604,7 @@ void Style_SetLexer(HWND hwnd,PEDITLEXER pLexNew)
   SendMessage(hwnd,SCI_COLOURISE,0,(LPARAM)-1);
 
   // Save current lexer
-  pLexCurrent = pLexNew;
+  pCurDoc->pLexCurrent = pLexNew;
 }
 
 
@@ -1746,7 +1746,6 @@ PEDITLEXER __fastcall Style_MatchLexer(LPCWSTR lpszMatch,BOOL bCheckNames)
 //
 extern int fNoHTMLGuess;
 extern int fNoCGIGuess;
-extern FILEVARS fvCurFile;
 
 void Style_SetLexerFromFile(HWND hwnd,LPCWSTR lpszFile)
 {
@@ -1755,12 +1754,12 @@ void Style_SetLexerFromFile(HWND hwnd,LPCWSTR lpszFile)
   PEDITLEXER pLexNew = pLexArray[iDefaultLexer];
   PEDITLEXER pLexSniffed;
 
-  if ((fvCurFile.mask & FV_MODE) && fvCurFile.tchMode[0]) {
+  if ((pCurDoc->fvCurFile.mask & FV_MODE) && pCurDoc->fvCurFile.tchMode[0]) {
 
     WCHAR wchMode[32];
     PEDITLEXER pLexMode;
     UINT cp = (UINT)SendMessage(hwnd,SCI_GETCODEPAGE,0,0);
-    MultiByteToWideChar(cp,0,fvCurFile.tchMode,-1,wchMode,COUNTOF(wchMode));
+    MultiByteToWideChar(cp,0,pCurDoc->fvCurFile.tchMode,-1,wchMode,COUNTOF(wchMode));
 
     if (!fNoCGIGuess && (lstrcmpi(wchMode,L"cgi") == 0 || lstrcmpi(wchMode,L"fcgi") == 0)) {
       char tchText[256];
@@ -1903,7 +1902,7 @@ void Style_SetLexerFromID(HWND hwnd,int id)
 void Style_ToggleUse2ndDefault(HWND hwnd)
 {
   bUse2ndDefaultStyle = (bUse2ndDefaultStyle) ? 0 : 1;
-  Style_SetLexer(hwnd,pLexCurrent);
+  Style_SetLexer(hwnd,pCurDoc->pLexCurrent);
 }
 
 
@@ -1919,7 +1918,7 @@ void Style_SetDefaultFont(HWND hwnd)
         COUNTOF(lexDefault.Styles[0].szValue),
         TRUE)) {
     fStylesModified = TRUE;
-    Style_SetLexer(hwnd,pLexCurrent);
+    Style_SetLexer(hwnd,pCurDoc->pLexCurrent);
   }
 }
 
@@ -2557,8 +2556,8 @@ void Style_SetFontQuality(HWND hwnd,LPCWSTR lpszStyle) {
 //
 void Style_GetCurrentLexerName(LPWSTR lpszName,int cchName)
 {
-  if (!GetString(pLexCurrent->rid,lpszName,cchName))
-    lstrcpyn(lpszName,pLexCurrent->pszName,cchName);
+  if (!GetString(pCurDoc->pLexCurrent->rid,lpszName,cchName))
+    lstrcpyn(lpszName,pCurDoc->pLexCurrent->pszName,cchName);
 }
 
 
@@ -3158,7 +3157,7 @@ INT_PTR CALLBACK Style_ConfigDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lP
                 lstrcpy(pCurrentLexer->szExtensions,pCurrentLexer->pszDefExt);
             }
 
-            Style_SetLexer(hwndEdit,pLexCurrent);
+            Style_SetLexer(hwndEdit,pCurDoc->pLexCurrent);
             UpdateLineNumberWidth();
           }
           break;
@@ -3242,7 +3241,7 @@ void Style_ConfigDlg(HWND hwnd)
     LocalFree(StyleBackup[c]);
 
   // Apply new (or previous) Styles
-  Style_SetLexer(hwnd,pLexCurrent);
+  Style_SetLexer(hwnd,pCurDoc->pLexCurrent);
 }
 
 
@@ -3330,7 +3329,7 @@ INT_PTR CALLBACK Style_SelectLexerDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPAR
         for (i = 0; i < lvItems; i++) {
           lvi.iItem = i;
           ListView_GetItem(hwndLV,&lvi);;
-          if (lstrcmp(((PEDITLEXER)lvi.lParam)->pszName,pLexCurrent->pszName) == 0) {
+          if (lstrcmp(((PEDITLEXER)lvi.lParam)->pszName,pCurDoc->pLexCurrent->pszName) == 0) {
             ListView_SetItemState(hwndLV,i,LVIS_FOCUSED|LVIS_SELECTED,LVIS_FOCUSED|LVIS_SELECTED);
             ListView_EnsureVisible(hwndLV,i,FALSE);
             if (iDefaultLexer == i) {
@@ -3460,7 +3459,7 @@ INT_PTR CALLBACK Style_SelectLexerDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPAR
             lvi.mask = LVIF_PARAM;
             lvi.iItem = ListView_GetNextItem(hwndLV,-1,LVNI_ALL | LVNI_SELECTED);
             if (ListView_GetItem(hwndLV,&lvi)) {
-              pLexCurrent = (PEDITLEXER)lvi.lParam;
+              pCurDoc->pLexCurrent = (PEDITLEXER)lvi.lParam;
               iDefaultLexer = iInternalDefault;
               bAutoSelect = (IsDlgButtonChecked(hwnd,IDC_AUTOSELECT) == BST_CHECKED) ? 1 : 0;
               EndDialog(hwnd,IDOK);
@@ -3494,7 +3493,7 @@ void Style_SelectLexerDlg(HWND hwnd)
                 MAKEINTRESOURCE(IDD_STYLESELECT),
                 GetParent(hwnd),Style_SelectLexerDlgProc,0))
 
-    Style_SetLexer(hwnd,pLexCurrent);
+    Style_SetLexer(hwnd,pCurDoc->pLexCurrent);
 }
 
 

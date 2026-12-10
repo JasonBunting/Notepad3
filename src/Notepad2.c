@@ -32,6 +32,7 @@
 #include "notepad2.h"
 #include "edit.h"
 #include "styles.h"
+#include "document.h"
 #include "dialogs.h"
 #include "helpers.h"
 #include "resource.h"
@@ -86,6 +87,12 @@ TBBUTTON  tbbMainWnd[] = { {0,IDT_FILE_NEW,TBSTATE_ENABLED,TBSTYLE_BUTTON,0,0},
                            {21,IDT_FILE_OPENFAV,TBSTATE_ENABLED,TBSTYLE_BUTTON,0,0},
                            {22,IDT_FILE_ADDTOFAV,TBSTATE_ENABLED,TBSTYLE_BUTTON,0,0} };
 
+// The one existing document, and the active document
+// hwndEdit always equals pCurDoc->hwndEdit
+extern EDITLEXER lexDefault;
+DOCUMENT  docMain = { NULL, &lexDefault };
+DOCUMENT *pCurDoc = &docMain;
+
 WCHAR      szIniFile[MAX_PATH] = L"";
 WCHAR      szIniFile2[MAX_PATH] = L"";
 BOOL      bSaveSettings;
@@ -102,7 +109,6 @@ WCHAR      tchToolbarBitmap[MAX_PATH];
 WCHAR      tchToolbarBitmapHot[MAX_PATH];
 WCHAR      tchToolbarBitmapDisabled[MAX_PATH];
 int       iPathNameFormat;
-BOOL      fWordWrap;
 BOOL      fWordWrapG;
 int       iWordWrapMode;
 int       iWordWrapIndent;
@@ -113,20 +119,14 @@ BOOL      bAutoIndent;
 BOOL      bAutoCloseTags;
 BOOL      bShowIndentGuides;
 BOOL      bHiliteCurrentLine;
-BOOL      bTabsAsSpaces;
 BOOL      bTabsAsSpacesG;
-BOOL      bTabIndents;
 BOOL      bTabIndentsG;
 BOOL      bBackspaceUnindents;
-int       iTabWidth;
 int       iTabWidthG;
-int       iIndentWidth;
 int       iIndentWidthG;
 BOOL      bMarkLongLines;
-int       iLongLinesLimit;
 int       iLongLinesLimitG;
 int       iLongLineMode;
-int       iWrapCol = 0;
 BOOL      bShowSelectionMargin;
 BOOL      bShowLineNumbers;
 BOOL      bViewWhiteSpace;
@@ -201,13 +201,6 @@ LPMRULIST  mruFind;
 LPMRULIST  mruReplace;
 
 DWORD     dwLastIOError;
-WCHAR      szCurFile[MAX_PATH+40];
-FILEVARS   fvCurFile;
-BOOL      bModified;
-BOOL      bReadOnly = FALSE;
-int       iEncoding;
-int       iOriginalEncoding;
-int       iEOLMode;
 
 int       iDefaultCodePage;
 int       iDefaultCharSet;
@@ -221,13 +214,8 @@ BOOL      bLastCopyFromMe = FALSE;
 DWORD     dwLastCopyTime;
 
 UINT      uidsAppTitle = IDS_APPTITLE;
-WCHAR     szTitleExcerpt[128] = L"";
 int       fKeepTitleExcerpt = 0;
 
-HANDLE    hChangeHandle = NULL;
-BOOL      bRunningWatch = FALSE;
-BOOL      dwChangeNotifyTime = 0;
-WIN32_FIND_DATA fdCurFile;
 
 UINT      msgTaskbarCreated = 0;
 
@@ -627,21 +615,21 @@ HWND InitInstance(HINSTANCE hInstance,LPSTR pszCmdLine,int nCmdShow)
       if (flagChangeNotify == 1) {
         iFileWatchingMode = 0;
         bResetFileWatching = TRUE;
-        InstallFileWatching(szCurFile);
+        InstallFileWatching(pCurDoc->szCurFile);
       }
       else if (flagChangeNotify == 2) {
         iFileWatchingMode = 2;
         bResetFileWatching = TRUE;
-        InstallFileWatching(szCurFile);
+        InstallFileWatching(pCurDoc->szCurFile);
       }
     }
   }
 
   else {
     if (iSrcEncoding != -1) {
-      iEncoding = iSrcEncoding;
-      iOriginalEncoding = iSrcEncoding;
-      SendMessage(hwndEdit,SCI_SETCODEPAGE,(iEncoding == CPI_DEFAULT) ? iDefaultCodePage : SC_CP_UTF8,0);
+      pCurDoc->iEncoding = iSrcEncoding;
+      pCurDoc->iOriginalEncoding = iSrcEncoding;
+      SendMessage(hwndEdit,SCI_SETCODEPAGE,(pCurDoc->iEncoding == CPI_DEFAULT) ? iDefaultCodePage : SC_CP_UTF8,0);
     }
   }
 
@@ -724,9 +712,9 @@ HWND InitInstance(HINSTANCE hInstance,LPSTR pszCmdLine,int nCmdShow)
     bLastCopyFromMe = TRUE;
     hwndNextCBChain = SetClipboardViewer(hwndMain);
     uidsAppTitle = IDS_APPTITLE_PASTEBOARD;
-    SetWindowTitle(hwndMain,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
-      iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
-      IDS_READONLY,bReadOnly,szTitleExcerpt);
+    SetWindowTitle(hwndMain,uidsAppTitle,fIsElevated,IDS_UNTITLED,pCurDoc->szCurFile,
+      iPathNameFormat,pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding,
+      IDS_READONLY,pCurDoc->bReadOnly,pCurDoc->szTitleExcerpt);
     bLastCopyFromMe = FALSE;
 
     dwLastCopyTime = 0;
@@ -736,7 +724,7 @@ HWND InitInstance(HINSTANCE hInstance,LPSTR pszCmdLine,int nCmdShow)
   // check if a lexer was specified from the command line
   if (flagLexerSpecified) {
     if (lpSchemeArg) {
-      Style_SetLexerFromName(hwndEdit,szCurFile,lpSchemeArg);
+      Style_SetLexerFromName(hwndEdit,pCurDoc->szCurFile,lpSchemeArg);
       LocalFree(lpSchemeArg);
     }
     else if (iInitialLexer >=0 && iInitialLexer < NUMLEXERS)
@@ -880,8 +868,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
     // update Scintilla colors
     case WM_SYSCOLORCHANGE:
       {
-        extern PEDITLEXER pLexCurrent;
-        Style_SetLexer(hwndEdit,pLexCurrent);
+        Style_SetLexer(hwndEdit,pCurDoc->pLexCurrent);
         return DefWindowProc(hwnd,umsg,wParam,lParam);
       }
 
@@ -976,12 +963,12 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
               if (params->flagChangeNotify == 1) {
                 iFileWatchingMode = 0;
                 bResetFileWatching = TRUE;
-                InstallFileWatching(szCurFile);
+                InstallFileWatching(pCurDoc->szCurFile);
               }
               else if (params->flagChangeNotify == 2) {
                 iFileWatchingMode = 2;
                 bResetFileWatching = TRUE;
-                InstallFileWatching(szCurFile);
+                InstallFileWatching(pCurDoc->szCurFile);
               }
 
               if (0 != params->flagSetEncoding) {
@@ -1015,10 +1002,10 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
               }
 
               if (params->flagTitleExcerpt) {
-                lstrcpyn(szTitleExcerpt,StrEnd(&params->wchData)+1,COUNTOF(szTitleExcerpt));
-                SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
-                  iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
-                  IDS_READONLY,bReadOnly,szTitleExcerpt);
+                lstrcpyn(pCurDoc->szTitleExcerpt,StrEnd(&params->wchData)+1,COUNTOF(pCurDoc->szTitleExcerpt));
+                SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,pCurDoc->szCurFile,
+                  iPathNameFormat,pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding,
+                  IDS_READONLY,pCurDoc->bReadOnly,pCurDoc->szTitleExcerpt);
               }
             }
             // reset
@@ -1141,12 +1128,12 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
 
       case WM_CHANGENOTIFY:
-          if (iFileWatchingMode == 1 || bModified || iEncoding != iOriginalEncoding)
+          if (iFileWatchingMode == 1 || pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding)
             SetForegroundWindow(hwnd);
 
-          if (PathFileExists(szCurFile)) {
+          if (PathFileExists(pCurDoc->szCurFile)) {
 
-            if ((iFileWatchingMode == 2 && !bModified && iEncoding == iOriginalEncoding) ||
+            if ((iFileWatchingMode == 2 && !pCurDoc->bModified && pCurDoc->iEncoding == pCurDoc->iOriginalEncoding) ||
                  MsgBox(MBYESNO,IDS_FILECHANGENOTIFY) == IDYES) {
 
               int iCurPos     = (int)SendMessage(hwndEdit,SCI_GETCURRENTPOS,0,0);
@@ -1156,8 +1143,8 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
               int iXOffset    = (int)SendMessage(hwndEdit,SCI_GETXOFFSET,0,0);
               BOOL bIsTail    = (iCurPos == iAnchorPos) && (iCurPos == SendMessage(hwndEdit,SCI_GETLENGTH,0,0));
 
-              iWeakSrcEncoding = iEncoding;
-              if (FileLoad(TRUE,FALSE,TRUE,FALSE,szCurFile)) {
+              iWeakSrcEncoding = pCurDoc->iEncoding;
+              if (FileLoad(TRUE,FALSE,TRUE,FALSE,pCurDoc->szCurFile)) {
 
                 if (bIsTail && iFileWatchingMode == 2) {
                   EditJumpTo(hwndEdit,-1,0);
@@ -1185,8 +1172,8 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
               FileSave(TRUE,FALSE,FALSE,FALSE);
           }
 
-          if (!bRunningWatch)
-            InstallFileWatching(szCurFile);
+          if (!pCurDoc->bRunningWatch)
+            InstallFileWatching(pCurDoc->szCurFile);
         break;
 
 
@@ -1289,19 +1276,20 @@ LRESULT MsgCreate(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
   // Setup edit control
   hwndEdit = EditCreate(hwnd);
+  pCurDoc->hwndEdit = hwndEdit;
 
   // Tabs
-  SendMessage(hwndEdit,SCI_SETUSETABS,!bTabsAsSpaces,0);
-  SendMessage(hwndEdit,SCI_SETTABINDENTS,bTabIndents,0);
+  SendMessage(hwndEdit,SCI_SETUSETABS,!pCurDoc->bTabsAsSpaces,0);
+  SendMessage(hwndEdit,SCI_SETTABINDENTS,pCurDoc->bTabIndents,0);
   SendMessage(hwndEdit,SCI_SETBACKSPACEUNINDENTS,bBackspaceUnindents,0);
-  SendMessage(hwndEdit,SCI_SETTABWIDTH,iTabWidth,0);
-  SendMessage(hwndEdit,SCI_SETINDENT,iIndentWidth,0);
+  SendMessage(hwndEdit,SCI_SETTABWIDTH,pCurDoc->iTabWidth,0);
+  SendMessage(hwndEdit,SCI_SETINDENT,pCurDoc->iIndentWidth,0);
 
   // Indent Guides
   Style_SetIndentGuides(hwndEdit,bShowIndentGuides);
 
   // Word wrap
-  if (!fWordWrap)
+  if (!pCurDoc->fWordWrap)
     SendMessage(hwndEdit,SCI_SETWRAPMODE,SC_WRAP_NONE,0);
   else
     SendMessage(hwndEdit,SCI_SETWRAPMODE,(iWordWrapMode == 0) ? SC_WRAP_WORD : SC_WRAP_CHAR,0);
@@ -1314,8 +1302,8 @@ LRESULT MsgCreate(HWND hwnd,WPARAM wParam,LPARAM lParam)
     switch (iWordWrapIndent) {
       case 1: i = 1; break;
       case 2: i = 2; break;
-      case 3: i = (iIndentWidth) ? 1 * iIndentWidth : 1 * iTabWidth; break;
-      case 4: i = (iIndentWidth) ? 2 * iIndentWidth : 2 * iTabWidth; break;
+      case 3: i = (pCurDoc->iIndentWidth) ? 1 * pCurDoc->iIndentWidth : 1 * pCurDoc->iTabWidth; break;
+      case 4: i = (pCurDoc->iIndentWidth) ? 2 * pCurDoc->iIndentWidth : 2 * pCurDoc->iTabWidth; break;
     }
     SendMessage(hwndEdit,SCI_SETWRAPSTARTINDENT,i,0);
     SendMessage(hwndEdit,SCI_SETWRAPINDENTMODE,SC_WRAPINDENT_FIXED,0);
@@ -1345,7 +1333,7 @@ LRESULT MsgCreate(HWND hwnd,WPARAM wParam,LPARAM lParam)
     SendMessage(hwndEdit,SCI_SETEDGEMODE,(iLongLineMode == EDGE_LINE)?EDGE_LINE:EDGE_BACKGROUND,0);
   else
     SendMessage(hwndEdit,SCI_SETEDGEMODE,EDGE_NONE,0);
-  SendMessage(hwndEdit,SCI_SETEDGECOLUMN,iLongLinesLimit,0);
+  SendMessage(hwndEdit,SCI_SETEDGECOLUMN,pCurDoc->iLongLinesLimit,0);
 
   // Margins
   SendMessage(hwndEdit,SCI_SETMARGINWIDTHN,2,0);
@@ -1413,7 +1401,7 @@ LRESULT MsgCreate(HWND hwnd,WPARAM wParam,LPARAM lParam)
     hInstance,
     NULL);
 
-  SetDlgItemText(hwnd,IDC_FILENAME,szCurFile);
+  SetDlgItemText(hwnd,IDC_FILENAME,pCurDoc->szCurFile);
 
   CreateWindow(
     WC_STATIC,
@@ -1775,7 +1763,7 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
   int i,i2;
   HMENU hmenu = (HMENU)wParam;
 
-  i = lstrlen(szCurFile);
+  i = lstrlen(pCurDoc->szCurFile);
   EnableCmd(hmenu,IDM_FILE_REVERT,i);
   EnableCmd(hmenu,IDM_FILE_LAUNCH,i);
   EnableCmd(hmenu,IDM_FILE_PROPERTIES,i);
@@ -1783,7 +1771,7 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
   EnableCmd(hmenu,IDM_FILE_ADDTOFAV,i);
 
   EnableCmd(hmenu,IDM_FILE_READONLY,i);
-  CheckCmd(hmenu,IDM_FILE_READONLY,bReadOnly);
+  CheckCmd(hmenu,IDM_FILE_READONLY,pCurDoc->bReadOnly);
 
   //EnableCmd(hmenu,IDM_ENCODING_UNICODEREV,!bReadOnly);
   //EnableCmd(hmenu,IDM_ENCODING_UNICODE,!bReadOnly);
@@ -1796,23 +1784,23 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
   EnableCmd(hmenu,IDM_ENCODING_RECODE,i);
 
-  if (mEncoding[iEncoding].uFlags & NCP_UNICODE_REVERSE)
+  if (mEncoding[pCurDoc->iEncoding].uFlags & NCP_UNICODE_REVERSE)
     i = IDM_ENCODING_UNICODEREV;
-  else if (mEncoding[iEncoding].uFlags & NCP_UNICODE)
+  else if (mEncoding[pCurDoc->iEncoding].uFlags & NCP_UNICODE)
     i = IDM_ENCODING_UNICODE;
-  else if (mEncoding[iEncoding].uFlags & NCP_UTF8_SIGN)
+  else if (mEncoding[pCurDoc->iEncoding].uFlags & NCP_UTF8_SIGN)
     i = IDM_ENCODING_UTF8SIGN;
-  else if (mEncoding[iEncoding].uFlags & NCP_UTF8)
+  else if (mEncoding[pCurDoc->iEncoding].uFlags & NCP_UTF8)
     i = IDM_ENCODING_UTF8;
-  else if (mEncoding[iEncoding].uFlags & NCP_DEFAULT)
+  else if (mEncoding[pCurDoc->iEncoding].uFlags & NCP_DEFAULT)
     i = IDM_ENCODING_ANSI;
   else
     i = -1;
   CheckMenuRadioItem(hmenu,IDM_ENCODING_ANSI,IDM_ENCODING_UTF8SIGN,i,MF_BYCOMMAND);
 
-  if (iEOLMode == SC_EOL_CRLF)
+  if (pCurDoc->iEOLMode == SC_EOL_CRLF)
     i = IDM_LINEENDINGS_CRLF;
-  else if (iEOLMode == SC_EOL_LF)
+  else if (pCurDoc->iEOLMode == SC_EOL_LF)
     i = IDM_LINEENDINGS_LF;
   else
     i = IDM_LINEENDINGS_CR;
@@ -1897,7 +1885,7 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
       i == SCLEX_SQL || i == SCLEX_PERL || i == SCLEX_PYTHON || i == SCLEX_PROPERTIES ||i == SCLEX_CONF ||
       i == SCLEX_POWERSHELL || i == SCLEX_BATCH || i == SCLEX_DIFF));
 
-  EnableCmd(hmenu,IDM_EDIT_INSERT_ENCODING,*mEncoding[iEncoding].pszParseNames);
+  EnableCmd(hmenu,IDM_EDIT_INSERT_ENCODING,*mEncoding[pCurDoc->iEncoding].pszParseNames);
 
   //EnableCmd(hmenu,IDM_EDIT_INSERT_SHORTDATE,!bReadOnly);
   //EnableCmd(hmenu,IDM_EDIT_INSERT_LONGDATE,!bReadOnly);
@@ -1918,9 +1906,9 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
   CheckCmd(hmenu,IDM_VIEW_USE2NDDEFAULT,Style_GetUse2ndDefault(hwndEdit));
 
-  CheckCmd(hmenu,IDM_VIEW_WORDWRAP,fWordWrap);
+  CheckCmd(hmenu,IDM_VIEW_WORDWRAP,pCurDoc->fWordWrap);
   CheckCmd(hmenu,IDM_VIEW_LONGLINEMARKER,bMarkLongLines);
-  CheckCmd(hmenu,IDM_VIEW_TABSASSPACES,bTabsAsSpaces);
+  CheckCmd(hmenu,IDM_VIEW_TABSASSPACES,pCurDoc->bTabsAsSpaces);
   CheckCmd(hmenu,IDM_VIEW_SHOWINDENTGUIDES,bShowIndentGuides);
   CheckCmd(hmenu,IDM_VIEW_AUTOINDENTTEXT,bAutoIndent);
   CheckCmd(hmenu,IDM_VIEW_LINENUMBERS,bShowLineNumbers);
@@ -1955,7 +1943,7 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
   CheckCmd(hmenu,IDM_VIEW_CHANGENOTIFY,iFileWatchingMode);
 
-  if (lstrlen(szTitleExcerpt))
+  if (lstrlen(pCurDoc->szTitleExcerpt))
     i = IDM_VIEW_SHOWEXCERPT;
   else if (iPathNameFormat == 0)
     i = IDM_VIEW_SHOWFILENAMEONLY;
@@ -2012,7 +2000,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case IDM_FILE_REVERT:
       {
-        if (lstrlen(szCurFile)) {
+        if (lstrlen(pCurDoc->szCurFile)) {
 
           WCHAR tchCurFile2[MAX_PATH];
 
@@ -2022,12 +2010,12 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
           int iDocTopLine = (int)SendMessage(hwndEdit,SCI_DOCLINEFROMVISIBLE,(WPARAM)iVisTopLine,0);
           int iXOffset    = (int)SendMessage(hwndEdit,SCI_GETXOFFSET,0,0);
 
-          if ((bModified || iEncoding != iOriginalEncoding) && MsgBox(MBOKCANCEL,IDS_ASK_REVERT) != IDOK)
+          if ((pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding) && MsgBox(MBOKCANCEL,IDS_ASK_REVERT) != IDOK)
             return(0);
 
-          lstrcpy(tchCurFile2,szCurFile);
+          lstrcpy(tchCurFile2,pCurDoc->szCurFile);
 
-          iWeakSrcEncoding = iEncoding;
+          iWeakSrcEncoding = pCurDoc->iEncoding;
           if (FileLoad(TRUE,FALSE,TRUE,FALSE,tchCurFile2))
           {
             if (SendMessage(hwndEdit,SCI_GETLENGTH,0,0) >= 4) {
@@ -2068,27 +2056,27 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
       //SendMessage(hwndEdit,SCI_SETREADONLY,bReadOnly,0);
       //UpdateToolbar();
       //UpdateStatusbar();
-      if (lstrlen(szCurFile))
+      if (lstrlen(pCurDoc->szCurFile))
       {
-        DWORD dwFileAttributes = GetFileAttributes(szCurFile);
+        DWORD dwFileAttributes = GetFileAttributes(pCurDoc->szCurFile);
         if (dwFileAttributes != INVALID_FILE_ATTRIBUTES) {
-          if (bReadOnly)
+          if (pCurDoc->bReadOnly)
             dwFileAttributes = (dwFileAttributes & ~FILE_ATTRIBUTE_READONLY);
           else
             dwFileAttributes |= FILE_ATTRIBUTE_READONLY;
-          if (!SetFileAttributes(szCurFile,dwFileAttributes))
-            MsgBox(MBWARN,IDS_READONLY_MODIFY,szCurFile);
+          if (!SetFileAttributes(pCurDoc->szCurFile,dwFileAttributes))
+            MsgBox(MBWARN,IDS_READONLY_MODIFY,pCurDoc->szCurFile);
         }
         else
-          MsgBox(MBWARN,IDS_READONLY_MODIFY,szCurFile);
+          MsgBox(MBWARN,IDS_READONLY_MODIFY,pCurDoc->szCurFile);
 
-        dwFileAttributes = GetFileAttributes(szCurFile);
+        dwFileAttributes = GetFileAttributes(pCurDoc->szCurFile);
         if (dwFileAttributes != INVALID_FILE_ATTRIBUTES)
-          bReadOnly = (dwFileAttributes & FILE_ATTRIBUTE_READONLY);
+          pCurDoc->bReadOnly = (dwFileAttributes & FILE_ATTRIBUTE_READONLY);
 
-        SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
-          iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
-          IDS_READONLY,bReadOnly,szTitleExcerpt);
+        SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,pCurDoc->szCurFile,
+          iPathNameFormat,pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding,
+          IDS_READONLY,pCurDoc->bReadOnly,pCurDoc->szTitleExcerpt);
       }
       break;
 
@@ -2120,11 +2108,11 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
           }
         }
 
-        if (lstrlen(tchParam) && lstrlen(szCurFile))
+        if (lstrlen(tchParam) && lstrlen(pCurDoc->szCurFile))
           StrCatBuff(tchParam,L" ",COUNTOF(tchParam));
 
-        if (lstrlen(szCurFile)) {
-          lstrcpy(tchTemp,szCurFile);
+        if (lstrlen(pCurDoc->szCurFile)) {
+          lstrcpy(tchTemp,pCurDoc->szCurFile);
           PathQuoteSpaces(tchTemp);
           StrCatBuff(tchParam,tchTemp,COUNTOF(tchParam));
         }
@@ -2208,8 +2196,8 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         wsprintf(tch,L" -pos %i,%i,%i,%i,%i",x,y,cx,cy,imax);
         lstrcat(szParameters,tch);
 
-        if (LOWORD(wParam) != IDM_FILE_NEWWINDOW2 && lstrlen(szCurFile)) {
-          lstrcpy(szFileName,szCurFile);
+        if (LOWORD(wParam) != IDM_FILE_NEWWINDOW2 && lstrlen(pCurDoc->szCurFile)) {
+          lstrcpy(szFileName,pCurDoc->szCurFile);
           PathQuoteSpaces(szFileName);
           lstrcat(szParameters,L" ");
           lstrcat(szParameters,szFileName);
@@ -2236,14 +2224,14 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         SHELLEXECUTEINFO sei;
         WCHAR wchDirectory[MAX_PATH] = L"";
 
-        if (!lstrlen(szCurFile))
+        if (!lstrlen(pCurDoc->szCurFile))
           break;
 
         if (bSaveBeforeRunningTools && !FileSave(FALSE,TRUE,FALSE,FALSE))
           break;
 
-        if (lstrlen(szCurFile)) {
-          lstrcpy(wchDirectory,szCurFile);
+        if (lstrlen(pCurDoc->szCurFile)) {
+          lstrcpy(wchDirectory,pCurDoc->szCurFile);
           PathRemoveFileSpec(wchDirectory);
         }
 
@@ -2253,7 +2241,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         sei.fMask = 0;
         sei.hwnd = hwnd;
         sei.lpVerb = NULL;
-        sei.lpFile = szCurFile;
+        sei.lpFile = pCurDoc->szCurFile;
         sei.lpParameters = NULL;
         sei.lpDirectory = wchDirectory;
         sei.nShow = SW_SHOWNORMAL;
@@ -2270,7 +2258,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         if (bSaveBeforeRunningTools && !FileSave(FALSE,TRUE,FALSE,FALSE))
           break;
 
-        lstrcpy(tchCmdLine,szCurFile);
+        lstrcpy(tchCmdLine,pCurDoc->szCurFile);
         PathQuoteSpaces(tchCmdLine);
 
         RunDlg(hwnd,tchCmdLine);
@@ -2281,7 +2269,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
     case IDM_FILE_OPENWITH:
       if (bSaveBeforeRunningTools && !FileSave(FALSE,TRUE,FALSE,FALSE))
         break;
-      OpenWithDlg(hwnd,szCurFile);
+      OpenWithDlg(hwnd,pCurDoc->szCurFile);
       break;
 
 
@@ -2296,8 +2284,8 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         WCHAR tchUntitled[32];
         WCHAR tchPageFmt[32];
 
-        if (lstrlen(szCurFile)) {
-          SHGetFileInfo2(szCurFile,0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
+        if (lstrlen(pCurDoc->szCurFile)) {
+          SHGetFileInfo2(pCurDoc->szCurFile,0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
           pszTitle = shfi.szDisplayName;
         }
         else {
@@ -2317,7 +2305,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
       {
         SHELLEXECUTEINFO sei;
 
-        if (lstrlen(szCurFile) == 0)
+        if (lstrlen(pCurDoc->szCurFile) == 0)
           break;
 
         ZeroMemory(&sei,sizeof(SHELLEXECUTEINFO));
@@ -2326,7 +2314,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         sei.fMask = SEE_MASK_INVOKEIDLIST;
         sei.hwnd = hwnd;
         sei.lpVerb = L"properties";
-        sei.lpFile = szCurFile;
+        sei.lpFile = pCurDoc->szCurFile;
         sei.nShow = SW_SHOWNORMAL;
 
         ShellExecuteEx(&sei);
@@ -2335,10 +2323,10 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case IDM_FILE_CREATELINK:
       {
-        if (!lstrlen(szCurFile))
+        if (!lstrlen(pCurDoc->szCurFile))
           break;
 
-        if (!PathCreateDeskLnk(szCurFile))
+        if (!PathCreateDeskLnk(pCurDoc->szCurFile))
           MsgBox(MBWARN,IDS_ERR_CREATELINK);
       }
       break;
@@ -2369,10 +2357,10 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
 
     case IDM_FILE_ADDTOFAV:
-      if (lstrlen(szCurFile)) {
+      if (lstrlen(pCurDoc->szCurFile)) {
         SHFILEINFO shfi;
-        SHGetFileInfo2(szCurFile,0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
-        AddToFavDlg(hwnd,shfi.szDisplayName,szCurFile);
+        SHGetFileInfo2(pCurDoc->szCurFile,0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
+        AddToFavDlg(hwnd,shfi.szDisplayName,pCurDoc->szCurFile);
       }
       break;
 
@@ -2420,7 +2408,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
     case IDM_ENCODING_UTF8SIGN:
     case IDM_ENCODING_SELECT:
       {
-        int iNewEncoding = iEncoding;
+        int iNewEncoding = pCurDoc->iEncoding;
         if (LOWORD(wParam) == IDM_ENCODING_SELECT && !SelectEncodingDlg(hwnd,&iNewEncoding))
           break;
         else {
@@ -2434,25 +2422,25 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         }
 
         if (EditSetNewEncoding(hwndEdit,
-          iEncoding,iNewEncoding,
-          (flagSetEncoding),lstrlen(szCurFile) == 0)) {
+          pCurDoc->iEncoding,iNewEncoding,
+          (flagSetEncoding),lstrlen(pCurDoc->szCurFile) == 0)) {
 
           if (SendMessage(hwndEdit,SCI_GETLENGTH,0,0) == 0) {
-            iEncoding = iNewEncoding;
-            iOriginalEncoding = iNewEncoding;
+            pCurDoc->iEncoding = iNewEncoding;
+            pCurDoc->iOriginalEncoding = iNewEncoding;
           }
           else {
-            if (iEncoding == CPI_DEFAULT || iNewEncoding == CPI_DEFAULT)
-              iOriginalEncoding = -1;
-            iEncoding = iNewEncoding;
+            if (pCurDoc->iEncoding == CPI_DEFAULT || iNewEncoding == CPI_DEFAULT)
+              pCurDoc->iOriginalEncoding = -1;
+            pCurDoc->iEncoding = iNewEncoding;
           }
 
           UpdateToolbar();
           UpdateStatusbar();
 
-          SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
-            iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
-            IDS_READONLY,bReadOnly,szTitleExcerpt);
+          SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,pCurDoc->szCurFile,
+            iPathNameFormat,pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding,
+            IDS_READONLY,pCurDoc->bReadOnly,pCurDoc->szTitleExcerpt);
         }
       }
       break;
@@ -2460,26 +2448,26 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case IDM_ENCODING_RECODE:
       {
-        if (lstrlen(szCurFile)) {
+        if (lstrlen(pCurDoc->szCurFile)) {
 
           WCHAR tchCurFile2[MAX_PATH];
 
           int iNewEncoding = -1;
-          if (iEncoding != CPI_DEFAULT)
-            iNewEncoding = iEncoding;
-          if (iEncoding == CPI_UTF8SIGN)
+          if (pCurDoc->iEncoding != CPI_DEFAULT)
+            iNewEncoding = pCurDoc->iEncoding;
+          if (pCurDoc->iEncoding == CPI_UTF8SIGN)
             iNewEncoding = CPI_UTF8;
-          if (iEncoding == CPI_UNICODEBOM)
+          if (pCurDoc->iEncoding == CPI_UNICODEBOM)
             iNewEncoding = CPI_UNICODE;
-          if (iEncoding == CPI_UNICODEBEBOM)
+          if (pCurDoc->iEncoding == CPI_UNICODEBEBOM)
             iNewEncoding = CPI_UNICODEBE;
 
-          if ((bModified || iEncoding != iOriginalEncoding) && MsgBox(MBOKCANCEL,IDS_ASK_RECODE) != IDOK)
+          if ((pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding) && MsgBox(MBOKCANCEL,IDS_ASK_RECODE) != IDOK)
             return(0);
 
           if (RecodeDlg(hwnd,&iNewEncoding)) {
 
-            lstrcpy(tchCurFile2,szCurFile);
+            lstrcpy(tchCurFile2,pCurDoc->szCurFile);
             iSrcEncoding = iNewEncoding;
             FileLoad(TRUE,FALSE,TRUE,FALSE,tchCurFile2);
           }
@@ -2498,15 +2486,15 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
     case IDM_LINEENDINGS_CR:
       {
         int iNewEOLMode = iLineEndings[LOWORD(wParam)-IDM_LINEENDINGS_CRLF];
-        iEOLMode = iNewEOLMode;
-        SendMessage(hwndEdit,SCI_SETEOLMODE,iEOLMode,0);
-        SendMessage(hwndEdit,SCI_CONVERTEOLS,iEOLMode,0);
+        pCurDoc->iEOLMode = iNewEOLMode;
+        SendMessage(hwndEdit,SCI_SETEOLMODE,pCurDoc->iEOLMode,0);
+        SendMessage(hwndEdit,SCI_CONVERTEOLS,pCurDoc->iEOLMode,0);
         EditFixPositions(hwndEdit);
         UpdateToolbar();
         UpdateStatusbar();
-        SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
-          iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
-          IDS_READONLY,bReadOnly,szTitleExcerpt);
+        SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,pCurDoc->szCurFile,
+          iPathNameFormat,pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding,
+          IDS_READONLY,pCurDoc->bReadOnly,pCurDoc->szTitleExcerpt);
       }
       break;
 
@@ -2742,7 +2730,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         }
         else
           SendMessage(hwndEdit,SCI_TAB,0,0);
-        SendMessage(hwndEdit,SCI_SETTABINDENTS,bTabIndents,0);
+        SendMessage(hwndEdit,SCI_SETTABINDENTS,pCurDoc->bTabIndents,0);
       }
       break;
 
@@ -2761,7 +2749,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         }
         else
           SendMessage(hwndEdit,SCI_BACKTAB,0,0);
-        SendMessage(hwndEdit,SCI_SETTABINDENTS,bTabIndents,0);
+        SendMessage(hwndEdit,SCI_SETTABINDENTS,pCurDoc->bTabIndents,0);
       }
       break;
 
@@ -2865,14 +2853,14 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case IDM_EDIT_COLUMNWRAP:
       {
-        if (iWrapCol == 0)
-          iWrapCol = iLongLinesLimit;
+        if (pCurDoc->iWrapCol == 0)
+          pCurDoc->iWrapCol = pCurDoc->iLongLinesLimit;
 
-        if (ColumnWrapDlg(hwnd,IDD_COLUMNWRAP,&iWrapCol))
+        if (ColumnWrapDlg(hwnd,IDD_COLUMNWRAP,&pCurDoc->iWrapCol))
         {
-          iWrapCol = max(min(iWrapCol,512),1);
+          pCurDoc->iWrapCol = max(min(pCurDoc->iWrapCol,512),1);
           BeginWaitCursor();
-          EditWrapToColumn(hwndEdit,iWrapCol);
+          EditWrapToColumn(hwndEdit,pCurDoc->iWrapCol);
           EndWaitCursor();
         }
       }
@@ -2940,28 +2928,28 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case IDM_EDIT_CONVERTTABS:
       BeginWaitCursor();
-      EditTabsToSpaces(hwndEdit,iTabWidth,FALSE);
+      EditTabsToSpaces(hwndEdit,pCurDoc->iTabWidth,FALSE);
       EndWaitCursor();
       break;
 
 
     case IDM_EDIT_CONVERTSPACES:
       BeginWaitCursor();
-      EditSpacesToTabs(hwndEdit,iTabWidth,FALSE);
+      EditSpacesToTabs(hwndEdit,pCurDoc->iTabWidth,FALSE);
       EndWaitCursor();
       break;
 
 
     case IDM_EDIT_CONVERTTABS2:
       BeginWaitCursor();
-      EditTabsToSpaces(hwndEdit,iTabWidth,TRUE);
+      EditTabsToSpaces(hwndEdit,pCurDoc->iTabWidth,TRUE);
       EndWaitCursor();
       break;
 
 
     case IDM_EDIT_CONVERTSPACES2:
       BeginWaitCursor();
-      EditSpacesToTabs(hwndEdit,iTabWidth,TRUE);
+      EditSpacesToTabs(hwndEdit,pCurDoc->iTabWidth,TRUE);
       EndWaitCursor();
       break;
 
@@ -2978,11 +2966,11 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case IDM_EDIT_INSERT_ENCODING:
       {
-        if (*mEncoding[iEncoding].pszParseNames) {
+        if (*mEncoding[pCurDoc->iEncoding].pszParseNames) {
           char msz[32];
           char *p;
           //int iSelStart;
-          lstrcpynA(msz,mEncoding[iEncoding].pszParseNames,COUNTOF(msz));
+          lstrcpynA(msz,mEncoding[pCurDoc->iEncoding].pszParseNames,COUNTOF(msz));
           if (p = StrChrA(msz,','))
             *p = 0;
           //iSelStart = SendMessage(hwndEdit,SCI_GETSELECTIONSTART,0,0);
@@ -3050,13 +3038,13 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         UINT  uCP;
         //int   iSelStart;
 
-        if (lstrlen(szCurFile)) {
+        if (lstrlen(pCurDoc->szCurFile)) {
           if (LOWORD(wParam) == IDM_EDIT_INSERT_FILENAME) {
-            SHGetFileInfo2(szCurFile,0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
+            SHGetFileInfo2(pCurDoc->szCurFile,0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
             pszInsert = shfi.szDisplayName;
           }
           else
-            pszInsert = szCurFile;
+            pszInsert = pCurDoc->szCurFile;
         }
 
         else {
@@ -3370,12 +3358,12 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
 
     case IDM_VIEW_WORDWRAP:
-      fWordWrap = (fWordWrap) ? FALSE : TRUE;
-      if (!fWordWrap)
+      pCurDoc->fWordWrap = (pCurDoc->fWordWrap) ? FALSE : TRUE;
+      if (!pCurDoc->fWordWrap)
         SendMessage(hwndEdit,SCI_SETWRAPMODE,SC_WRAP_NONE,0);
       else
         SendMessage(hwndEdit,SCI_SETWRAPMODE,(iWordWrapMode == 0) ? SC_WRAP_WORD : SC_WRAP_CHAR,0);
-      fWordWrapG = fWordWrap;
+      fWordWrapG = pCurDoc->fWordWrap;
       UpdateToolbar();
       break;
 
@@ -3383,7 +3371,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
     case IDM_VIEW_WORDWRAPSETTINGS:
       if (WordWrapSettingsDlg(hwnd,IDD_WORDWRAP,&iWordWrapIndent))
       {
-        if (fWordWrap)
+        if (pCurDoc->fWordWrap)
           SendMessage(hwndEdit,SCI_SETWRAPMODE,(iWordWrapMode == 0) ? SC_WRAP_WORD : SC_WRAP_CHAR,0);
         if (iWordWrapIndent == 5)
           SendMessage(hwndEdit,SCI_SETWRAPINDENTMODE,SC_WRAPINDENT_SAME,0);
@@ -3394,8 +3382,8 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
           switch (iWordWrapIndent) {
             case 1: i = 1; break;
             case 2: i = 2; break;
-            case 3: i = (iIndentWidth) ? 1 * iIndentWidth : 1 * iTabWidth; break;
-            case 4: i = (iIndentWidth) ? 2 * iIndentWidth : 2 * iTabWidth; break;
+            case 3: i = (pCurDoc->iIndentWidth) ? 1 * pCurDoc->iIndentWidth : 1 * pCurDoc->iTabWidth; break;
+            case 4: i = (pCurDoc->iIndentWidth) ? 2 * pCurDoc->iIndentWidth : 2 * pCurDoc->iTabWidth; break;
           }
           SendMessage(hwndEdit,SCI_SETWRAPSTARTINDENT,i,0);
           SendMessage(hwndEdit,SCI_SETWRAPINDENTMODE,SC_WRAPINDENT_FIXED,0);
@@ -3436,46 +3424,46 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
 
     case IDM_VIEW_LONGLINESETTINGS:
-      if (LongLineSettingsDlg(hwnd,IDD_LONGLINES,&iLongLinesLimit)) {
+      if (LongLineSettingsDlg(hwnd,IDD_LONGLINES,&pCurDoc->iLongLinesLimit)) {
         bMarkLongLines = TRUE;
         SendMessage(hwndEdit,SCI_SETEDGEMODE,(iLongLineMode == EDGE_LINE)?EDGE_LINE:EDGE_BACKGROUND,0);
         Style_SetLongLineColors(hwndEdit);
-        iLongLinesLimit = max(min(iLongLinesLimit,4096),0);
-        SendMessage(hwndEdit,SCI_SETEDGECOLUMN,iLongLinesLimit,0);
+        pCurDoc->iLongLinesLimit = max(min(pCurDoc->iLongLinesLimit,4096),0);
+        SendMessage(hwndEdit,SCI_SETEDGECOLUMN,pCurDoc->iLongLinesLimit,0);
         UpdateStatusbar();
-        iLongLinesLimitG = iLongLinesLimit;
+        iLongLinesLimitG = pCurDoc->iLongLinesLimit;
       }
       break;
 
 
     case IDM_VIEW_TABSASSPACES:
-      bTabsAsSpaces = (bTabsAsSpaces) ? FALSE : TRUE;
-      SendMessage(hwndEdit,SCI_SETUSETABS,!bTabsAsSpaces,0);
-      bTabsAsSpacesG = bTabsAsSpaces;
+      pCurDoc->bTabsAsSpaces = (pCurDoc->bTabsAsSpaces) ? FALSE : TRUE;
+      SendMessage(hwndEdit,SCI_SETUSETABS,!pCurDoc->bTabsAsSpaces,0);
+      bTabsAsSpacesG = pCurDoc->bTabsAsSpaces;
       break;
 
 
     case IDM_VIEW_TABSETTINGS:
       if (TabSettingsDlg(hwnd,IDD_TABSETTINGS,NULL))
       {
-        SendMessage(hwndEdit,SCI_SETUSETABS,!bTabsAsSpaces,0);
-        SendMessage(hwndEdit,SCI_SETTABINDENTS,bTabIndents,0);
+        SendMessage(hwndEdit,SCI_SETUSETABS,!pCurDoc->bTabsAsSpaces,0);
+        SendMessage(hwndEdit,SCI_SETTABINDENTS,pCurDoc->bTabIndents,0);
         SendMessage(hwndEdit,SCI_SETBACKSPACEUNINDENTS,bBackspaceUnindents,0);
-        iTabWidth = max(min(iTabWidth,256),1);
-        iIndentWidth = max(min(iIndentWidth,256),0);
-        SendMessage(hwndEdit,SCI_SETTABWIDTH,iTabWidth,0);
-        SendMessage(hwndEdit,SCI_SETINDENT,iIndentWidth,0);
-        bTabsAsSpacesG = bTabsAsSpaces;
-        bTabIndentsG   = bTabIndents;
-        iTabWidthG     = iTabWidth;
-        iIndentWidthG  = iIndentWidth;
+        pCurDoc->iTabWidth = max(min(pCurDoc->iTabWidth,256),1);
+        pCurDoc->iIndentWidth = max(min(pCurDoc->iIndentWidth,256),0);
+        SendMessage(hwndEdit,SCI_SETTABWIDTH,pCurDoc->iTabWidth,0);
+        SendMessage(hwndEdit,SCI_SETINDENT,pCurDoc->iIndentWidth,0);
+        bTabsAsSpacesG = pCurDoc->bTabsAsSpaces;
+        bTabIndentsG   = pCurDoc->bTabIndents;
+        iTabWidthG     = pCurDoc->iTabWidth;
+        iIndentWidthG  = pCurDoc->iIndentWidth;
         if (SendMessage(hwndEdit,SCI_GETWRAPINDENTMODE,0,0) == SC_WRAPINDENT_FIXED) {
           int i = 0;
           switch (iWordWrapIndent) {
             case 1: i = 1; break;
             case 2: i = 2; break;
-            case 3: i = (iIndentWidth) ? 1 * iIndentWidth : 1 * iTabWidth; break;
-            case 4: i = (iIndentWidth) ? 2 * iIndentWidth : 2 * iTabWidth; break;
+            case 3: i = (pCurDoc->iIndentWidth) ? 1 * pCurDoc->iIndentWidth : 1 * pCurDoc->iTabWidth; break;
+            case 4: i = (pCurDoc->iIndentWidth) ? 2 * pCurDoc->iIndentWidth : 2 * pCurDoc->iTabWidth; break;
           }
           SendMessage(hwndEdit,SCI_SETWRAPSTARTINDENT,i,0);
         }
@@ -3707,36 +3695,36 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case IDM_VIEW_SHOWFILENAMEONLY:
       iPathNameFormat = 0;
-      lstrcpy(szTitleExcerpt,L"");
-      SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
-        iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
-        IDS_READONLY,bReadOnly,szTitleExcerpt);
+      lstrcpy(pCurDoc->szTitleExcerpt,L"");
+      SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,pCurDoc->szCurFile,
+        iPathNameFormat,pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding,
+        IDS_READONLY,pCurDoc->bReadOnly,pCurDoc->szTitleExcerpt);
       break;
 
 
     case IDM_VIEW_SHOWFILENAMEFIRST:
       iPathNameFormat = 1;
-      lstrcpy(szTitleExcerpt,L"");
-      SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
-        iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
-        IDS_READONLY,bReadOnly,szTitleExcerpt);
+      lstrcpy(pCurDoc->szTitleExcerpt,L"");
+      SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,pCurDoc->szCurFile,
+        iPathNameFormat,pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding,
+        IDS_READONLY,pCurDoc->bReadOnly,pCurDoc->szTitleExcerpt);
       break;
 
 
     case IDM_VIEW_SHOWFULLPATH:
       iPathNameFormat = 2;
-      lstrcpy(szTitleExcerpt,L"");
-      SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
-        iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
-        IDS_READONLY,bReadOnly,szTitleExcerpt);
+      lstrcpy(pCurDoc->szTitleExcerpt,L"");
+      SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,pCurDoc->szCurFile,
+        iPathNameFormat,pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding,
+        IDS_READONLY,pCurDoc->bReadOnly,pCurDoc->szTitleExcerpt);
       break;
 
 
     case IDM_VIEW_SHOWEXCERPT:
-      EditGetExcerpt(hwndEdit,szTitleExcerpt,COUNTOF(szTitleExcerpt));
-      SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
-        iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
-        IDS_READONLY,bReadOnly,szTitleExcerpt);
+      EditGetExcerpt(hwndEdit,pCurDoc->szTitleExcerpt,COUNTOF(pCurDoc->szTitleExcerpt));
+      SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,pCurDoc->szCurFile,
+        iPathNameFormat,pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding,
+        IDS_READONLY,pCurDoc->bReadOnly,pCurDoc->szTitleExcerpt);
       break;
 
 
@@ -3757,7 +3745,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case IDM_VIEW_CHANGENOTIFY:
       if (ChangeNotifyDlg(hwnd))
-        InstallFileWatching(szCurFile);
+        InstallFileWatching(pCurDoc->szCurFile);
       break;
 
 
@@ -3899,15 +3887,15 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
       SendMessage(hwndEdit,SCI_SETTABINDENTS,FALSE,0);
       SendMessage(hwndEdit,SCI_SETUSETABS,TRUE,0);
       SendMessage(hwndEdit,SCI_TAB,0,0);
-      SendMessage(hwndEdit,SCI_SETUSETABS,!bTabsAsSpaces,0);
-      SendMessage(hwndEdit,SCI_SETTABINDENTS,bTabIndents,0);
+      SendMessage(hwndEdit,SCI_SETUSETABS,!pCurDoc->bTabsAsSpaces,0);
+      SendMessage(hwndEdit,SCI_SETTABINDENTS,pCurDoc->bTabIndents,0);
       break;
 
 
     case CMD_RECODEDEFAULT:
       {
         WCHAR tchCurFile2[MAX_PATH];
-        if (lstrlen(szCurFile)) {
+        if (lstrlen(pCurDoc->szCurFile)) {
           if (iDefaultEncoding == CPI_UNICODEBOM)
             iSrcEncoding = CPI_UNICODE;
           else if (iDefaultEncoding == CPI_UNICODEBEBOM)
@@ -3916,7 +3904,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
             iSrcEncoding = CPI_UTF8;
           else
             iSrcEncoding = iDefaultEncoding;
-          lstrcpy(tchCurFile2,szCurFile);
+          lstrcpy(tchCurFile2,pCurDoc->szCurFile);
           FileLoad(FALSE,FALSE,TRUE,FALSE,tchCurFile2);
         }
       }
@@ -3926,9 +3914,9 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
     case CMD_RELOADANSI:
       {
         WCHAR tchCurFile2[MAX_PATH];
-        if (lstrlen(szCurFile)) {
+        if (lstrlen(pCurDoc->szCurFile)) {
           iSrcEncoding = CPI_DEFAULT;
-          lstrcpy(tchCurFile2,szCurFile);
+          lstrcpy(tchCurFile2,pCurDoc->szCurFile);
           FileLoad(FALSE,FALSE,TRUE,FALSE,tchCurFile2);
         }
       }
@@ -3938,9 +3926,9 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
     case CMD_RELOADOEM:
       {
         WCHAR tchCurFile2[MAX_PATH];
-        if (lstrlen(szCurFile)) {
+        if (lstrlen(pCurDoc->szCurFile)) {
           iSrcEncoding = CPI_OEM;
-          lstrcpy(tchCurFile2,szCurFile);
+          lstrcpy(tchCurFile2,pCurDoc->szCurFile);
           FileLoad(FALSE,FALSE,TRUE,FALSE,tchCurFile2);
         }
       }
@@ -3951,9 +3939,9 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
       {
         WCHAR tchCurFile2[MAX_PATH];
         BOOL _bLoadASCIIasUTF8 = bLoadASCIIasUTF8;
-        if (lstrlen(szCurFile)) {
+        if (lstrlen(pCurDoc->szCurFile)) {
           bLoadASCIIasUTF8 = 1;
-          lstrcpy(tchCurFile2,szCurFile);
+          lstrcpy(tchCurFile2,pCurDoc->szCurFile);
           FileLoad(FALSE,FALSE,TRUE,FALSE,tchCurFile2);
           bLoadASCIIasUTF8 = _bLoadASCIIasUTF8;
         }
@@ -3964,12 +3952,12 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
     case CMD_RELOADNOFILEVARS:
       {
         WCHAR tchCurFile2[MAX_PATH];
-        if (lstrlen(szCurFile)) {
+        if (lstrlen(pCurDoc->szCurFile)) {
           int _fNoFileVariables = fNoFileVariables;
           BOOL _bNoEncodingTags = bNoEncodingTags;
           fNoFileVariables = 1;
           bNoEncodingTags = 1;
-          lstrcpy(tchCurFile2,szCurFile);
+          lstrcpy(tchCurFile2,pCurDoc->szCurFile);
           FileLoad(FALSE,FALSE,TRUE,FALSE,tchCurFile2);
           fNoFileVariables = _fNoFileVariables;
           bNoEncodingTags = _bNoEncodingTags;
@@ -4101,8 +4089,8 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
               lpszArgs = GlobalAlloc(GPTR,GlobalSize(lpszCommand));
               ExtractFirstArgument(lpszCommand,lpszCommand,lpszArgs);
 
-              if (lstrlen(szCurFile)) {
-                lstrcpy(wchDirectory,szCurFile);
+              if (lstrlen(pCurDoc->szCurFile)) {
+                lstrcpy(wchDirectory,pCurDoc->szCurFile);
                 PathRemoveFileSpec(wchDirectory);
               }
 
@@ -4197,13 +4185,13 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         SendMessage(hwnd,WM_COMMAND,MAKELONG(IDM_VIEW_LONGLINEMARKER,1),0);
       else {
         if (LOWORD(wParam) == CMD_INCLINELIMIT)
-          iLongLinesLimit++;
+          pCurDoc->iLongLinesLimit++;
         else
-          iLongLinesLimit--;
-        iLongLinesLimit = max(min(iLongLinesLimit,4096),0);
-        SendMessage(hwndEdit,SCI_SETEDGECOLUMN,iLongLinesLimit,0);
+          pCurDoc->iLongLinesLimit--;
+        pCurDoc->iLongLinesLimit = max(min(pCurDoc->iLongLinesLimit,4096),0);
+        SendMessage(hwndEdit,SCI_SETEDGECOLUMN,pCurDoc->iLongLinesLimit,0);
         UpdateStatusbar();
-        iLongLinesLimitG = iLongLinesLimit;
+        iLongLinesLimitG = pCurDoc->iLongLinesLimit;
       }
       break;
 
@@ -4249,10 +4237,10 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
 
     case CMD_TOGGLETITLE:
-      EditGetExcerpt(hwndEdit,szTitleExcerpt,COUNTOF(szTitleExcerpt));
-      SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
-        iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
-        IDS_READONLY,bReadOnly,szTitleExcerpt);
+      EditGetExcerpt(hwndEdit,pCurDoc->szTitleExcerpt,COUNTOF(pCurDoc->szTitleExcerpt));
+      SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,pCurDoc->szCurFile,
+        iPathNameFormat,pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding,
+        IDS_READONLY,pCurDoc->bReadOnly,pCurDoc->szTitleExcerpt);
       break;
 
 
@@ -4284,8 +4272,8 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
         WCHAR *pszCopy;
         WCHAR tchUntitled[32];
-        if (lstrlen(szCurFile))
-          pszCopy = szCurFile;
+        if (lstrlen(pCurDoc->szCurFile))
+          pszCopy = pCurDoc->szCurFile;
         else {
           GetString(IDS_UNTITLED,tchUntitled,COUNTOF(tchUntitled));
           pszCopy = tchUntitled;
@@ -4635,7 +4623,7 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
           if (bAutoIndent && (scn->ch == '\x0D' || scn->ch == '\x0A'))
           {
             // in CRLF mode handle LF only...
-            if ((SC_EOL_CRLF == iEOLMode && scn->ch != '\x0A') || SC_EOL_CRLF != iEOLMode)
+            if ((SC_EOL_CRLF == pCurDoc->iEOLMode && scn->ch != '\x0A') || SC_EOL_CRLF != pCurDoc->iEOLMode)
             {
               char *pLineBuf;
               char *pPos;
@@ -4755,17 +4743,17 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
           break;
 
         case SCN_SAVEPOINTREACHED:
-          bModified = FALSE;
-          SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
-            iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
-            IDS_READONLY,bReadOnly,szTitleExcerpt);
+          pCurDoc->bModified = FALSE;
+          SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,pCurDoc->szCurFile,
+            iPathNameFormat,pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding,
+            IDS_READONLY,pCurDoc->bReadOnly,pCurDoc->szTitleExcerpt);
           break;
 
         case SCN_SAVEPOINTLEFT:
-          bModified = TRUE;
-          SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
-            iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
-            IDS_READONLY,bReadOnly,szTitleExcerpt);
+          pCurDoc->bModified = TRUE;
+          SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,pCurDoc->szCurFile,
+            iPathNameFormat,pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding,
+            IDS_READONLY,pCurDoc->bReadOnly,pCurDoc->szTitleExcerpt);
           break;
       }
       break;
@@ -4843,9 +4831,9 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
                 return TRUE;
 
               case STATUS_EOLMODE:
-                if (iEOLMode == SC_EOL_CRLF)
+                if (pCurDoc->iEOLMode == SC_EOL_CRLF)
                   i = IDM_LINEENDINGS_CRLF;
-                else if (iEOLMode == SC_EOL_LF)
+                else if (pCurDoc->iEOLMode == SC_EOL_LF)
                   i = IDM_LINEENDINGS_LF;
                 else
                   i = IDM_LINEENDINGS_CR;
@@ -4954,9 +4942,9 @@ void LoadSettings()
   iPathNameFormat = IniSectionGetInt(pIniSection,L"PathNameFormat",0);
   iPathNameFormat = max(min(iPathNameFormat,2),0);
 
-  fWordWrap = IniSectionGetInt(pIniSection,L"WordWrap",0);
-  if (fWordWrap) fWordWrap = 1;
-  fWordWrapG = fWordWrap;
+  pCurDoc->fWordWrap = IniSectionGetInt(pIniSection,L"WordWrap",0);
+  if (pCurDoc->fWordWrap) pCurDoc->fWordWrap = 1;
+  fWordWrapG = pCurDoc->fWordWrap;
 
   iWordWrapMode = IniSectionGetInt(pIniSection,L"WordWrapMode",0);
   iWordWrapMode = max(min(iWordWrapMode,1),0);
@@ -4985,31 +4973,31 @@ void LoadSettings()
   bShowIndentGuides = IniSectionGetInt(pIniSection,L"ShowIndentGuides",0);
   if (bShowIndentGuides) bShowIndentGuides = 1;
 
-  bTabsAsSpaces = IniSectionGetInt(pIniSection,L"TabsAsSpaces",1);
-  if (bTabsAsSpaces) bTabsAsSpaces = 1;
-  bTabsAsSpacesG = bTabsAsSpaces;
+  pCurDoc->bTabsAsSpaces = IniSectionGetInt(pIniSection,L"TabsAsSpaces",1);
+  if (pCurDoc->bTabsAsSpaces) pCurDoc->bTabsAsSpaces = 1;
+  bTabsAsSpacesG = pCurDoc->bTabsAsSpaces;
 
-  bTabIndents = IniSectionGetInt(pIniSection,L"TabIndents",1);
-  if (bTabIndents) bTabIndents = 1;
-  bTabIndentsG = bTabIndents;
+  pCurDoc->bTabIndents = IniSectionGetInt(pIniSection,L"TabIndents",1);
+  if (pCurDoc->bTabIndents) pCurDoc->bTabIndents = 1;
+  bTabIndentsG = pCurDoc->bTabIndents;
 
   bBackspaceUnindents = IniSectionGetInt(pIniSection,L"BackspaceUnindents",0);
   if (bBackspaceUnindents) bBackspaceUnindents = 1;
 
-  iTabWidth = IniSectionGetInt(pIniSection,L"TabWidth",2);
-  iTabWidth = max(min(iTabWidth,256),1);
-  iTabWidthG = iTabWidth;
+  pCurDoc->iTabWidth = IniSectionGetInt(pIniSection,L"TabWidth",2);
+  pCurDoc->iTabWidth = max(min(pCurDoc->iTabWidth,256),1);
+  iTabWidthG = pCurDoc->iTabWidth;
 
-  iIndentWidth = IniSectionGetInt(pIniSection,L"IndentWidth",0);
-  iIndentWidth = max(min(iIndentWidth,256),0);
-  iIndentWidthG = iIndentWidth;
+  pCurDoc->iIndentWidth = IniSectionGetInt(pIniSection,L"IndentWidth",0);
+  pCurDoc->iIndentWidth = max(min(pCurDoc->iIndentWidth,256),0);
+  iIndentWidthG = pCurDoc->iIndentWidth;
 
   bMarkLongLines = IniSectionGetInt(pIniSection,L"MarkLongLines",0);
   if (bMarkLongLines) bMarkLongLines = 1;
 
-  iLongLinesLimit = IniSectionGetInt(pIniSection,L"LongLinesLimit",72);
-  iLongLinesLimit = max(min(iLongLinesLimit,4096),0);
-  iLongLinesLimitG = iLongLinesLimit;
+  pCurDoc->iLongLinesLimit = IniSectionGetInt(pIniSection,L"LongLinesLimit",72);
+  pCurDoc->iLongLinesLimit = max(min(pCurDoc->iLongLinesLimit,4096),0);
+  iLongLinesLimitG = pCurDoc->iLongLinesLimit;
 
   iLongLineMode = IniSectionGetInt(pIniSection,L"LongLineMode",EDGE_LINE);
   iLongLineMode = max(min(iLongLineMode,EDGE_BACKGROUND),EDGE_LINE);
@@ -5559,7 +5547,7 @@ void ParseCommandLine()
 
         case L'T':
           if (ExtractFirstArgument(lp2,lp1,lp2)) {
-            StrCpyN(szTitleExcerpt,lp1,COUNTOF(szTitleExcerpt));
+            StrCpyN(pCurDoc->szTitleExcerpt,lp1,COUNTOF(pCurDoc->szTitleExcerpt));
             fKeepTitleExcerpt = 1;
           }
           break;
@@ -6013,7 +6001,7 @@ void UpdateToolbar()
   if (!bShowToolbar)
     return;
 
-  EnableTool(IDT_FILE_ADDTOFAV,lstrlen(szCurFile));
+  EnableTool(IDT_FILE_ADDTOFAV,lstrlen(pCurDoc->szCurFile));
 
   EnableTool(IDT_EDIT_UNDO,SendMessage(hwndEdit,SCI_CANUNDO,0,0) /*&& !bReadOnly*/);
   EnableTool(IDT_EDIT_REDO,SendMessage(hwndEdit,SCI_CANREDO,0,0) /*&& !bReadOnly*/);
@@ -6030,7 +6018,7 @@ void UpdateToolbar()
   EnableTool(IDT_EDIT_REPLACE,i /*&& !bReadOnly*/);
   EnableTool(IDT_EDIT_CLEAR,i /*&& !bReadOnly*/);
 
-  CheckTool(IDT_VIEW_WORDWRAP,fWordWrap);
+  CheckTool(IDT_VIEW_WORDWRAP,pCurDoc->fWordWrap);
 
 }
 
@@ -6081,7 +6069,7 @@ void UpdateStatusbar()
   FormatNumberStr(tchCol);
 
   if (bMarkLongLines) {
-    wsprintf(tchCols,L"%i",iLongLinesLimit);
+    wsprintf(tchCols,L"%i",pCurDoc->iLongLinesLimit);
     FormatNumberStr(tchCols);
   }
 
@@ -6104,11 +6092,11 @@ void UpdateStatusbar()
 
   FormatString(tchDocSize,COUNTOF(tchDocSize),IDS_DOCSIZE,tchBytes);
 
-  Encoding_GetLabel(iEncoding);
+  Encoding_GetLabel(pCurDoc->iEncoding);
 
-  if (iEOLMode == SC_EOL_CR)
+  if (pCurDoc->iEOLMode == SC_EOL_CR)
     lstrcpy(tchEOLMode,L"CR");
-  else if (iEOLMode == SC_EOL_LF)
+  else if (pCurDoc->iEOLMode == SC_EOL_LF)
     lstrcpy(tchEOLMode,L"LF");
   else
     lstrcpy(tchEOLMode,L"CR+LF");
@@ -6122,7 +6110,7 @@ void UpdateStatusbar()
 
   StatusSetText(hwndStatus,STATUS_DOCPOS,tchDocPos);
   StatusSetText(hwndStatus,STATUS_DOCSIZE,tchDocSize);
-  StatusSetText(hwndStatus,STATUS_CODEPAGE,mEncoding[iEncoding].wchLabel);
+  StatusSetText(hwndStatus,STATUS_CODEPAGE,mEncoding[pCurDoc->iEncoding].wchLabel);
   StatusSetText(hwndStatus,STATUS_EOLMODE,tchEOLMode);
   StatusSetText(hwndStatus,STATUS_OVRMODE,tchOvrMode);
   StatusSetText(hwndStatus,STATUS_LEXER,tchLexerName);
@@ -6190,7 +6178,7 @@ BOOL FileIO(BOOL fLoad,LPCWSTR psz,BOOL bNoEncDetect,int *ienc,int *ieol,
     fSuccess = EditSaveFile(hwndEdit,psz,*ienc,pbCancelDataLoss,bSaveCopy);
 
   dwFileAttributes = GetFileAttributes(psz);
-  bReadOnly = (dwFileAttributes != INVALID_FILE_ATTRIBUTES && dwFileAttributes & FILE_ATTRIBUTE_READONLY);
+  pCurDoc->bReadOnly = (dwFileAttributes != INVALID_FILE_ATTRIBUTES && dwFileAttributes & FILE_ATTRIBUTE_READONLY);
 
   StatusSetSimple(hwndStatus,FALSE);
 
@@ -6220,26 +6208,26 @@ BOOL FileLoad(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,LPCWSTR lp
   }
 
   if (bNew) {
-    lstrcpy(szCurFile,L"");
-    SetDlgItemText(hwndMain,IDC_FILENAME,szCurFile);
+    lstrcpy(pCurDoc->szCurFile,L"");
+    SetDlgItemText(hwndMain,IDC_FILENAME,pCurDoc->szCurFile);
     SetDlgItemInt(hwndMain,IDC_REUSELOCK,GetTickCount(),FALSE);
     if (!fKeepTitleExcerpt)
-      lstrcpy(szTitleExcerpt,L"");
-    FileVars_Init(NULL,0,&fvCurFile);
+      lstrcpy(pCurDoc->szTitleExcerpt,L"");
+    FileVars_Init(NULL,0,&pCurDoc->fvCurFile);
     EditSetNewText(hwndEdit,"",0);
     Style_SetLexer(hwndEdit,NULL);
     UpdateLineNumberWidth();
-    bModified = FALSE;
-    bReadOnly = FALSE;
-    iEOLMode = iLineEndings[iDefaultEOLMode];
+    pCurDoc->bModified = FALSE;
+    pCurDoc->bReadOnly = FALSE;
+    pCurDoc->iEOLMode = iLineEndings[iDefaultEOLMode];
     SendMessage(hwndEdit,SCI_SETEOLMODE,iLineEndings[iDefaultEOLMode],0);
-    iEncoding = iDefaultEncoding;
-    iOriginalEncoding = iDefaultEncoding;
+    pCurDoc->iEncoding = iDefaultEncoding;
+    pCurDoc->iOriginalEncoding = iDefaultEncoding;
     SendMessage(hwndEdit,SCI_SETCODEPAGE,(iDefaultEncoding == CPI_DEFAULT) ? iDefaultCodePage : SC_CP_UTF8,0);
     EditSetNewText(hwndEdit,"",0);
-    SetWindowTitle(hwndMain,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
-      iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
-      IDS_READONLY,bReadOnly,szTitleExcerpt);
+    SetWindowTitle(hwndMain,uidsAppTitle,fIsElevated,IDS_UNTITLED,pCurDoc->szCurFile,
+      iPathNameFormat,pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding,
+      IDS_READONLY,pCurDoc->bReadOnly,pCurDoc->szTitleExcerpt);
 
     // Terminate file watching
     if (bResetFileWatching)
@@ -6288,21 +6276,21 @@ BOOL FileLoad(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,LPCWSTR lp
       dwLastIOError = GetLastError();
       if (fSuccess = (hFile != INVALID_HANDLE_VALUE)) {
         CloseHandle(hFile);
-        FileVars_Init(NULL,0,&fvCurFile);
+        FileVars_Init(NULL,0,&pCurDoc->fvCurFile);
         EditSetNewText(hwndEdit,"",0);
         Style_SetLexer(hwndEdit,NULL);
-        iEOLMode = iLineEndings[iDefaultEOLMode];
+        pCurDoc->iEOLMode = iLineEndings[iDefaultEOLMode];
         SendMessage(hwndEdit,SCI_SETEOLMODE,iLineEndings[iDefaultEOLMode],0);
         if (iSrcEncoding != -1) {
-          iEncoding = iSrcEncoding;
-          iOriginalEncoding = iSrcEncoding;
+          pCurDoc->iEncoding = iSrcEncoding;
+          pCurDoc->iOriginalEncoding = iSrcEncoding;
         }
         else {
-          iEncoding = iDefaultEncoding;
-          iOriginalEncoding = iDefaultEncoding;
+          pCurDoc->iEncoding = iDefaultEncoding;
+          pCurDoc->iOriginalEncoding = iDefaultEncoding;
         }
-        SendMessage(hwndEdit,SCI_SETCODEPAGE,(iEncoding == CPI_DEFAULT) ? iDefaultCodePage : SC_CP_UTF8,0);
-        bReadOnly = FALSE;
+        SendMessage(hwndEdit,SCI_SETCODEPAGE,(pCurDoc->iEncoding == CPI_DEFAULT) ? iDefaultCodePage : SC_CP_UTF8,0);
+        pCurDoc->bReadOnly = FALSE;
         EditSetNewText(hwndEdit,"",0);
       }
     }
@@ -6311,32 +6299,32 @@ BOOL FileLoad(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,LPCWSTR lp
   }
 
   else
-    fSuccess = FileIO(TRUE,szFileName,bNoEncDetect,&iEncoding,&iEOLMode,&bUnicodeErr,&bFileTooBig,NULL,FALSE);
+    fSuccess = FileIO(TRUE,szFileName,bNoEncDetect,&pCurDoc->iEncoding,&pCurDoc->iEOLMode,&bUnicodeErr,&bFileTooBig,NULL,FALSE);
 
   if (fSuccess) {
-    lstrcpy(szCurFile,szFileName);
-    SetDlgItemText(hwndMain,IDC_FILENAME,szCurFile);
+    lstrcpy(pCurDoc->szCurFile,szFileName);
+    SetDlgItemText(hwndMain,IDC_FILENAME,pCurDoc->szCurFile);
     SetDlgItemInt(hwndMain,IDC_REUSELOCK,GetTickCount(),FALSE);
     if (!fKeepTitleExcerpt)
-      lstrcpy(szTitleExcerpt,L"");
+      lstrcpy(pCurDoc->szTitleExcerpt,L"");
     if (!flagLexerSpecified) // flag will be cleared
-      Style_SetLexerFromFile(hwndEdit,szCurFile);
+      Style_SetLexerFromFile(hwndEdit,pCurDoc->szCurFile);
     UpdateLineNumberWidth();
-    iOriginalEncoding = iEncoding;
-    bModified = FALSE;
+    pCurDoc->iOriginalEncoding = pCurDoc->iEncoding;
+    pCurDoc->bModified = FALSE;
     //bReadOnly = FALSE;
-    SendMessage(hwndEdit,SCI_SETEOLMODE,iEOLMode,0);
+    SendMessage(hwndEdit,SCI_SETEOLMODE,pCurDoc->iEOLMode,0);
     MRU_AddFile(pFileMRU,szFileName,flagRelativeFileMRU,flagPortableMyDocs);
     if (flagUseSystemMRU == 2)
       SHAddToRecentDocs(SHARD_PATHW,szFileName);
     SetWindowTitle(hwndMain,uidsAppTitle,fIsElevated,IDS_UNTITLED,szFileName,
-      iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
-      IDS_READONLY,bReadOnly,szTitleExcerpt);
+      iPathNameFormat,pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding,
+      IDS_READONLY,pCurDoc->bReadOnly,pCurDoc->szTitleExcerpt);
 
     // Install watching of the current file
     if (!bReload && bResetFileWatching)
       iFileWatchingMode = 0;
-    InstallFileWatching(szCurFile);
+    InstallFileWatching(pCurDoc->szCurFile);
 
     // the .LOG feature ...
     if (SendMessage(hwndEdit,SCI_GETLENGTH,0,0) >= 4) {
@@ -6379,7 +6367,7 @@ BOOL FileSave(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy)
   BOOL bCancelDataLoss = FALSE;
 
   BOOL bIsEmptyNewFile = FALSE;
-  if (lstrlen(szCurFile) == 0) {
+  if (lstrlen(pCurDoc->szCurFile) == 0) {
     int cchText = (int)SendMessage(hwndEdit,SCI_GETLENGTH,0,0);
     if (cchText == 0)
       bIsEmptyNewFile = TRUE;
@@ -6392,15 +6380,15 @@ BOOL FileSave(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy)
     }
   }
 
-  if (!bSaveAlways && (!bModified && iEncoding == iOriginalEncoding || bIsEmptyNewFile) && !bSaveAs)
+  if (!bSaveAlways && (!pCurDoc->bModified && pCurDoc->iEncoding == pCurDoc->iOriginalEncoding || bIsEmptyNewFile) && !bSaveAs)
     return TRUE;
 
   if (bAsk)
   {
     // File or "Untitled" ...
     WCHAR tch[MAX_PATH];
-    if (lstrlen(szCurFile))
-      lstrcpy(tch,szCurFile);
+    if (lstrlen(pCurDoc->szCurFile))
+      lstrcpy(tch,pCurDoc->szCurFile);
     else
       GetString(IDS_UNTITLED,tch,COUNTOF(tch));
 
@@ -6413,16 +6401,16 @@ BOOL FileSave(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy)
   }
 
   // Read only...
-  if (!bSaveAs && !bSaveCopy && lstrlen(szCurFile))
+  if (!bSaveAs && !bSaveCopy && lstrlen(pCurDoc->szCurFile))
   {
-    DWORD dwFileAttributes = GetFileAttributes(szCurFile);
+    DWORD dwFileAttributes = GetFileAttributes(pCurDoc->szCurFile);
     if (dwFileAttributes != INVALID_FILE_ATTRIBUTES)
-      bReadOnly = (dwFileAttributes & FILE_ATTRIBUTE_READONLY);
-    if (bReadOnly) {
-      SetWindowTitle(hwndMain,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
-        iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
-        IDS_READONLY,bReadOnly,szTitleExcerpt);
-      if (MsgBox(MBYESNOWARN,IDS_READONLY_SAVE,szCurFile) == IDYES)
+      pCurDoc->bReadOnly = (dwFileAttributes & FILE_ATTRIBUTE_READONLY);
+    if (pCurDoc->bReadOnly) {
+      SetWindowTitle(hwndMain,uidsAppTitle,fIsElevated,IDS_UNTITLED,pCurDoc->szCurFile,
+        iPathNameFormat,pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding,
+        IDS_READONLY,pCurDoc->bReadOnly,pCurDoc->szTitleExcerpt);
+      if (MsgBox(MBYESNOWARN,IDS_READONLY_SAVE,pCurDoc->szCurFile) == IDYES)
         bSaveAs = TRUE;
       else
         return FALSE;
@@ -6430,29 +6418,29 @@ BOOL FileSave(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy)
   }
 
   // Save As...
-  if (bSaveAs || bSaveCopy || lstrlen(szCurFile) == 0)
+  if (bSaveAs || bSaveCopy || lstrlen(pCurDoc->szCurFile) == 0)
   {
     WCHAR tchInitialDir[MAX_PATH] = L"";
     if (bSaveCopy && lstrlen(tchLastSaveCopyDir)) {
       lstrcpy(tchInitialDir,tchLastSaveCopyDir);
       lstrcpy(tchFile,tchLastSaveCopyDir);
-      PathAppend(tchFile,PathFindFileName(szCurFile));
+      PathAppend(tchFile,PathFindFileName(pCurDoc->szCurFile));
     }
     else
-      lstrcpy(tchFile,szCurFile);
+      lstrcpy(tchFile,pCurDoc->szCurFile);
 
     if (SaveFileDlg(hwndMain,tchFile,COUNTOF(tchFile),tchInitialDir))
     {
-      if (fSuccess = FileIO(FALSE,tchFile,FALSE,&iEncoding,&iEOLMode,NULL,NULL,&bCancelDataLoss,bSaveCopy))
+      if (fSuccess = FileIO(FALSE,tchFile,FALSE,&pCurDoc->iEncoding,&pCurDoc->iEOLMode,NULL,NULL,&bCancelDataLoss,bSaveCopy))
       {
         if (!bSaveCopy)
         {
-          lstrcpy(szCurFile,tchFile);
-          SetDlgItemText(hwndMain,IDC_FILENAME,szCurFile);
+          lstrcpy(pCurDoc->szCurFile,tchFile);
+          SetDlgItemText(hwndMain,IDC_FILENAME,pCurDoc->szCurFile);
           SetDlgItemInt(hwndMain,IDC_REUSELOCK,GetTickCount(),FALSE);
           if (!fKeepTitleExcerpt)
-            lstrcpy(szTitleExcerpt,L"");
-          Style_SetLexerFromFile(hwndEdit,szCurFile);
+            lstrcpy(pCurDoc->szTitleExcerpt,L"");
+          Style_SetLexerFromFile(hwndEdit,pCurDoc->szCurFile);
           UpdateStatusbar();
           UpdateLineNumberWidth();
         }
@@ -6467,36 +6455,36 @@ BOOL FileSave(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy)
   }
 
   else
-    fSuccess = FileIO(FALSE,szCurFile,FALSE,&iEncoding,&iEOLMode,NULL,NULL,&bCancelDataLoss,FALSE);
+    fSuccess = FileIO(FALSE,pCurDoc->szCurFile,FALSE,&pCurDoc->iEncoding,&pCurDoc->iEOLMode,NULL,NULL,&bCancelDataLoss,FALSE);
 
   if (fSuccess)
   {
     if (!bSaveCopy)
     {
-      bModified = FALSE;
-      iOriginalEncoding = iEncoding;
-      MRU_AddFile(pFileMRU,szCurFile,flagRelativeFileMRU,flagPortableMyDocs);
+      pCurDoc->bModified = FALSE;
+      pCurDoc->iOriginalEncoding = pCurDoc->iEncoding;
+      MRU_AddFile(pFileMRU,pCurDoc->szCurFile,flagRelativeFileMRU,flagPortableMyDocs);
       if (flagUseSystemMRU == 2)
-        SHAddToRecentDocs(SHARD_PATHW,szCurFile);
-      SetWindowTitle(hwndMain,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
-        iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
-        IDS_READONLY,bReadOnly,szTitleExcerpt);
+        SHAddToRecentDocs(SHARD_PATHW,pCurDoc->szCurFile);
+      SetWindowTitle(hwndMain,uidsAppTitle,fIsElevated,IDS_UNTITLED,pCurDoc->szCurFile,
+        iPathNameFormat,pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding,
+        IDS_READONLY,pCurDoc->bReadOnly,pCurDoc->szTitleExcerpt);
 
       // Install watching of the current file
       if (bSaveAs && bResetFileWatching)
         iFileWatchingMode = 0;
-      InstallFileWatching(szCurFile);
+      InstallFileWatching(pCurDoc->szCurFile);
     }
   }
 
   else if (!bCancelDataLoss)
   {
-    if (lstrlen(szCurFile) != 0)
-      lstrcpy(tchFile,szCurFile);
+    if (lstrlen(pCurDoc->szCurFile) != 0)
+      lstrcpy(tchFile,pCurDoc->szCurFile);
 
-    SetWindowTitle(hwndMain,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
-      iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
-      IDS_READONLY,bReadOnly,szTitleExcerpt);
+    SetWindowTitle(hwndMain,uidsAppTitle,fIsElevated,IDS_UNTITLED,pCurDoc->szCurFile,
+      iPathNameFormat,pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding,
+      IDS_READONLY,pCurDoc->bReadOnly,pCurDoc->szTitleExcerpt);
 
     MsgBox(MBWARN,IDS_ERR_SAVEFILE,tchFile);
   }
@@ -6521,8 +6509,8 @@ BOOL OpenFileDlg(HWND hwnd,LPWSTR lpstrFile,int cchFile,LPCWSTR lpstrInitialDir)
   Style_GetOpenDlgFilterStr(szFilter,COUNTOF(szFilter));
 
   if (!lpstrInitialDir) {
-    if (lstrlen(szCurFile)) {
-      lstrcpy(tchInitialDir,szCurFile);
+    if (lstrlen(pCurDoc->szCurFile)) {
+      lstrcpy(tchInitialDir,pCurDoc->szCurFile);
       PathRemoveFileSpec(tchInitialDir);
     }
     else if (lstrlen(tchDefaultDir)) {
@@ -6578,8 +6566,8 @@ BOOL SaveFileDlg(HWND hwnd,LPWSTR lpstrFile,int cchFile,LPCWSTR lpstrInitialDir)
 
   if (lstrlen(lpstrInitialDir))
     lstrcpy(tchInitialDir,lpstrInitialDir);
-  else if (lstrlen(szCurFile)) {
-    lstrcpy(tchInitialDir,szCurFile);
+  else if (lstrlen(pCurDoc->szCurFile)) {
+    lstrcpy(tchInitialDir,pCurDoc->szCurFile);
     PathRemoveFileSpec(tchInitialDir);
   }
   else if (lstrlen(tchDefaultDir)) {
@@ -6832,7 +6820,7 @@ BOOL ActivatePrevInst()
         if (lpSchemeArg)
           cb += (lstrlen(lpSchemeArg) + 1) * sizeof(WCHAR);
 
-        cchTitleExcerpt = lstrlen(szTitleExcerpt);
+        cchTitleExcerpt = lstrlen(pCurDoc->szTitleExcerpt);
         if (cchTitleExcerpt)
           cb += (cchTitleExcerpt + 1) * sizeof(WCHAR);
 
@@ -6857,7 +6845,7 @@ BOOL ActivatePrevInst()
         params->flagSetEOLMode = flagSetEOLMode;
 
         if (cchTitleExcerpt) {
-          lstrcpy(StrEnd(&params->wchData)+1,szTitleExcerpt);
+          lstrcpy(StrEnd(&params->wchData)+1,pCurDoc->szTitleExcerpt);
           params->flagTitleExcerpt = 1;
         }
         else
@@ -7094,19 +7082,19 @@ void SetNotifyIconTitle(HWND hwnd)
   nid.uID = 0;
   nid.uFlags = NIF_TIP;
 
-  if (lstrlen(szTitleExcerpt)) {
+  if (lstrlen(pCurDoc->szTitleExcerpt)) {
     GetString(IDS_TITLEEXCERPT,tchFormat,COUNTOF(tchFormat));
-    wsprintf(tchTitle,tchFormat,szTitleExcerpt);
+    wsprintf(tchTitle,tchFormat,pCurDoc->szTitleExcerpt);
   }
 
-  else if (lstrlen(szCurFile)) {
-    SHGetFileInfo2(szCurFile,0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
+  else if (lstrlen(pCurDoc->szCurFile)) {
+    SHGetFileInfo2(pCurDoc->szCurFile,0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
     PathCompactPathEx(tchTitle,shfi.szDisplayName,COUNTOF(tchTitle)-4,0);
   }
   else
     GetString(IDS_UNTITLED,tchTitle,COUNTOF(tchTitle)-4);
 
-  if (bModified || iEncoding != iOriginalEncoding)
+  if (pCurDoc->bModified || pCurDoc->iEncoding != pCurDoc->iOriginalEncoding)
     lstrcpy(nid.szTip,L"* ");
   else
     lstrcpy(nid.szTip,L"");
@@ -7131,15 +7119,15 @@ void InstallFileWatching(LPCWSTR lpszFile)
   // Terminate
   if (!iFileWatchingMode || !lpszFile || lstrlen(lpszFile) == 0)
   {
-    if (bRunningWatch)
+    if (pCurDoc->bRunningWatch)
     {
-      if (hChangeHandle) {
-        FindCloseChangeNotification(hChangeHandle);
-        hChangeHandle = NULL;
+      if (pCurDoc->hChangeHandle) {
+        FindCloseChangeNotification(pCurDoc->hChangeHandle);
+        pCurDoc->hChangeHandle = NULL;
       }
       KillTimer(NULL,ID_WATCHTIMER);
-      bRunningWatch = FALSE;
-      dwChangeNotifyTime = 0;
+      pCurDoc->bRunningWatch = FALSE;
+      pCurDoc->dwChangeNotifyTime = 0;
     }
     return;
   }
@@ -7148,12 +7136,12 @@ void InstallFileWatching(LPCWSTR lpszFile)
   else
   {
     // Terminate previous watching
-    if (bRunningWatch) {
-      if (hChangeHandle) {
-        FindCloseChangeNotification(hChangeHandle);
-        hChangeHandle = NULL;
+    if (pCurDoc->bRunningWatch) {
+      if (pCurDoc->hChangeHandle) {
+        FindCloseChangeNotification(pCurDoc->hChangeHandle);
+        pCurDoc->hChangeHandle = NULL;
       }
-      dwChangeNotifyTime = 0;
+      pCurDoc->dwChangeNotifyTime = 0;
     }
 
     // No previous watching installed, so launch the timer first
@@ -7164,21 +7152,21 @@ void InstallFileWatching(LPCWSTR lpszFile)
     PathRemoveFileSpec(tchDirectory);
 
     // Save data of current file
-    hFind = FindFirstFile(szCurFile,&fdCurFile);
+    hFind = FindFirstFile(pCurDoc->szCurFile,&pCurDoc->fdCurFile);
     if (hFind != INVALID_HANDLE_VALUE)
       FindClose(hFind);
     else
-      ZeroMemory(&fdCurFile,sizeof(WIN32_FIND_DATA));
+      ZeroMemory(&pCurDoc->fdCurFile,sizeof(WIN32_FIND_DATA));
 
-    hChangeHandle = FindFirstChangeNotification(tchDirectory,FALSE,
+    pCurDoc->hChangeHandle = FindFirstChangeNotification(tchDirectory,FALSE,
       FILE_NOTIFY_CHANGE_FILE_NAME  | \
       FILE_NOTIFY_CHANGE_DIR_NAME   | \
       FILE_NOTIFY_CHANGE_ATTRIBUTES | \
       FILE_NOTIFY_CHANGE_SIZE | \
       FILE_NOTIFY_CHANGE_LAST_WRITE);
 
-    bRunningWatch = TRUE;
-    dwChangeNotifyTime = 0;
+    pCurDoc->bRunningWatch = TRUE;
+    pCurDoc->dwChangeNotifyTime = 0;
   }
 }
 
@@ -7190,26 +7178,26 @@ void InstallFileWatching(LPCWSTR lpszFile)
 //
 void CALLBACK WatchTimerProc(HWND hwnd,UINT uMsg,UINT_PTR idEvent,DWORD dwTime)
 {
-  if (bRunningWatch)
+  if (pCurDoc->bRunningWatch)
   {
-    if (dwChangeNotifyTime > 0 && GetTickCount() - dwChangeNotifyTime > dwAutoReloadTimeout)
+    if (pCurDoc->dwChangeNotifyTime > 0 && GetTickCount() - pCurDoc->dwChangeNotifyTime > dwAutoReloadTimeout)
     {
-      if (hChangeHandle) {
-        FindCloseChangeNotification(hChangeHandle);
-        hChangeHandle = NULL;
+      if (pCurDoc->hChangeHandle) {
+        FindCloseChangeNotification(pCurDoc->hChangeHandle);
+        pCurDoc->hChangeHandle = NULL;
       }
       KillTimer(NULL,ID_WATCHTIMER);
-      bRunningWatch = FALSE;
-      dwChangeNotifyTime = 0;
+      pCurDoc->bRunningWatch = FALSE;
+      pCurDoc->dwChangeNotifyTime = 0;
       SendMessage(hwndMain,WM_CHANGENOTIFY,0,0);
     }
 
     // Check Change Notification Handle
-    else if (WAIT_OBJECT_0 == WaitForSingleObject(hChangeHandle,0))
+    else if (WAIT_OBJECT_0 == WaitForSingleObject(pCurDoc->hChangeHandle,0))
     {
       // Check if the changes affect the current file
       WIN32_FIND_DATA fdUpdated;
-      HANDLE hFind = FindFirstFile(szCurFile,&fdUpdated);
+      HANDLE hFind = FindFirstFile(pCurDoc->szCurFile,&fdUpdated);
       if (INVALID_HANDLE_VALUE != hFind)
         FindClose(hFind);
       else
@@ -7217,29 +7205,29 @@ void CALLBACK WatchTimerProc(HWND hwnd,UINT uMsg,UINT_PTR idEvent,DWORD dwTime)
         ZeroMemory(&fdUpdated,sizeof(WIN32_FIND_DATA));
 
       // Check if the file has been changed
-      if (CompareFileTime(&fdCurFile.ftLastWriteTime,&fdUpdated.ftLastWriteTime) != 0 ||
-            fdCurFile.nFileSizeLow != fdUpdated.nFileSizeLow ||
-            fdCurFile.nFileSizeHigh != fdUpdated.nFileSizeHigh)
+      if (CompareFileTime(&pCurDoc->fdCurFile.ftLastWriteTime,&fdUpdated.ftLastWriteTime) != 0 ||
+            pCurDoc->fdCurFile.nFileSizeLow != fdUpdated.nFileSizeLow ||
+            pCurDoc->fdCurFile.nFileSizeHigh != fdUpdated.nFileSizeHigh)
       {
         // Shutdown current watching and give control to main window
-        if (hChangeHandle) {
-          FindCloseChangeNotification(hChangeHandle);
-          hChangeHandle = NULL;
+        if (pCurDoc->hChangeHandle) {
+          FindCloseChangeNotification(pCurDoc->hChangeHandle);
+          pCurDoc->hChangeHandle = NULL;
         }
         if (iFileWatchingMode == 2) {
-          bRunningWatch = TRUE; /* ! */
-          dwChangeNotifyTime = GetTickCount();
+          pCurDoc->bRunningWatch = TRUE; /* ! */
+          pCurDoc->dwChangeNotifyTime = GetTickCount();
         }
         else {
           KillTimer(NULL,ID_WATCHTIMER);
-          bRunningWatch = FALSE;
-          dwChangeNotifyTime = 0;
+          pCurDoc->bRunningWatch = FALSE;
+          pCurDoc->dwChangeNotifyTime = 0;
           SendMessage(hwndMain,WM_CHANGENOTIFY,0,0);
         }
       }
 
       else
-        FindNextChangeNotification(hChangeHandle);
+        FindNextChangeNotification(pCurDoc->hChangeHandle);
     }
   }
 }
