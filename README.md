@@ -56,6 +56,16 @@ Release builds link the Visual C++ runtime dynamically, so the executable needs 
 
 The original Visual C++ 7.0 project (`Notepad2.vcproj`) and the WDK 7.1 makefile (`wdkbuild/`) are kept for reference. They are not used or tested.
 
+### Code navigation with clangd
+
+MSBuild does not write a compilation database, so a script generates one from `Notepad2.vcxproj`:
+
+```powershell
+pwsh tools\gen-compile-commands.ps1
+```
+
+This writes `compile_commands.json` to the repository root (ignored by git, since it contains absolute paths). Rerun it after adding or removing source files or changing the project's include directories or definitions. It defaults to `Debug` and `x64`; pass `-Configuration` and `-Platform` to change that.
+
 ## Settings file
 
 Like Notepad2, the editor looks for `Notepad2.ini` beside the executable first and falls back to `%APPDATA%\Notepad2.ini`. If you also use the original Notepad2, the two will share that file. To keep them apart, put a `Notepad2.ini` (an empty file is enough) next to this build's executable.
