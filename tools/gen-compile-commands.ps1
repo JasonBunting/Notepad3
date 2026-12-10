@@ -14,18 +14,18 @@
 
 .EXAMPLE
   pwsh tools\gen-compile-commands.ps1
-  pwsh tools\gen-compile-commands.ps1 -Configuration Release -Platform Win32
+  pwsh tools\gen-compile-commands.ps1 -Configuration Release
 #>
 [CmdletBinding()]
 param(
   [ValidateSet('Debug', 'Release')]
-  [string]$Configuration = 'Debug',
-
-  [ValidateSet('Win32', 'x64')]
-  [string]$Platform = 'x64'
+  [string]$Configuration = 'Debug'
 )
 
 $ErrorActionPreference = 'Stop'
+
+# The project only builds for x64.
+$Platform = 'x64'
 
 $root    = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'Notepad3.vcxproj'
@@ -69,7 +69,7 @@ if (-not $sources) { throw "No ClCompile items found in $project" }
 
 function ConvertTo-ForwardSlash([string]$path) { $path.Replace('\', '/') }
 
-$target  = if ($Platform -eq 'x64') { 'x86_64-pc-windows-msvc' } else { 'i686-pc-windows-msvc' }
+$target  = 'x86_64-pc-windows-msvc'
 $runtime = if ($Configuration -eq 'Debug') { '/MDd' } else { '/MD' }
 
 # MSVC only warns about passing an interface pointer where void** is expected

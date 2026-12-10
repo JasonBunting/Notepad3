@@ -8,7 +8,7 @@ This project is not affiliated with or endorsed by Florian Balmer. It is also un
 
 | Feature | Status |
 |---|---|
-| Builds with current Visual Studio, for Win32 and x64 | Done |
+| Builds with current Visual Studio, as a 64-bit application | Done |
 | Tabbed editing | Done |
 | Choice of Ctrl+Tab order: tab-strip order or most recently used | Done |
 | Tabs and unsaved text survive crashes, OS restarts and closing the window | Done |
@@ -73,7 +73,7 @@ Open `Notepad3.sln` in Visual Studio, or from a Developer PowerShell:
 msbuild Notepad3.sln -p:Configuration=Release -p:Platform=x64
 ```
 
-Configurations are `Debug` and `Release` for `Win32` and `x64`. Output goes to `build\bin\<Platform>\<Configuration>\Notepad3.exe`.
+Configurations are `Debug` and `Release`, for `x64` only; there is no 32-bit build. Output goes to `build\bin\x64\<Configuration>\Notepad3.exe`.
 
 Release builds link the Visual C++ runtime dynamically, so the executable needs the Visual C++ Redistributable on the machine it runs on.
 
@@ -85,7 +85,7 @@ MSBuild does not write a compilation database, so a script generates one from `N
 pwsh tools\gen-compile-commands.ps1
 ```
 
-This writes `compile_commands.json` to the repository root (ignored by git, since it contains absolute paths). Rerun it after adding or removing source files or changing the project's include directories or definitions. It defaults to `Debug` and `x64`; pass `-Configuration` and `-Platform` to change that.
+This writes `compile_commands.json` to the repository root (ignored by git, since it contains absolute paths). Rerun it after adding or removing source files or changing the project's include directories or definitions. It defaults to `Debug`; pass `-Configuration Release` to change that.
 
 ## Settings file
 
