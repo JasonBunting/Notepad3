@@ -133,6 +133,7 @@ int  FindIniFile();
 int  TestIniFile();
 int  CreateIniFile();
 int  CreateIniFileEx(LPCWSTR);
+int  CreateDefaultIniFile(BOOL);
 
 
 void UpdateWindowTitle();

@@ -65,7 +65,7 @@ If a file contains more than one kind of line ending, you are asked which one to
 Turn on "All open tabs" in the Find dialog (Ctrl+F), and Find Next and Find Previous continue in the other tabs when there are no more matches in the current one. It's off by default.
 
 - Tabs are searched in the order of the tab strip, as if they were one document. A tab without a match is skipped without being shown.
-- After the last tab you are asked once whether to restart at the first one, and only if there is something to find there. "Don't wrap around" stops at the last tab instead.
+- After the last tab you are asked once whether to restart at the first one, and only if there is something to find there. "Don't wrap around" stops at the last tab instead. Tick "Don't display this message again" in the question and the search restarts without asking, in one tab or in all; Settings > Ask Before Search Wraps Around turns the question back on.
 - The option also applies to F3, Shift+F3, Ctrl+F3 and Ctrl+Shift+F3 while the dialog is closed, and it's saved with the other settings (`FindAllTabs` in the settings file).
 - Select To Next and Select To Previous (F2, Shift+F2) stay in the current tab, and so does replacing. In the Replace dialog the option is called "Find in all open tabs", and is only used by Find Next and Find Previous there.
 
@@ -100,7 +100,7 @@ Release builds link the Visual C++ runtime dynamically, so the executable needs 
 
 ## Settings file
 
-The editor looks for `Notepad3.ini` beside the executable first and falls back to `%APPDATA%\Notepad3.ini`. It does not read or import `Notepad2.ini`, so it can be used alongside the original Notepad2. To carry your settings over, copy your `Notepad2.ini` and name the copy `Notepad3.ini`.
+The editor looks for `Notepad3.ini` beside the executable first and falls back to `%APPDATA%\Notepad3.ini`. If there is none, it's created on the first start, beside the executable, or in `%APPDATA%` if that folder is write-protected; Notepad2 kept no settings until you saved them once with F7. Start with `/f0` to run without a settings file. It does not read or import `Notepad2.ini`, so it can be used alongside the original Notepad2. To carry your settings over, copy your `Notepad2.ini` and name the copy `Notepad3.ini`.
 
 ## Credits and license
 

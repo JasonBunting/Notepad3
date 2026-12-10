@@ -329,6 +329,7 @@
 #define IDM_VIEW_SAVESETTINGSNOW        40444
 #define IDM_VIEW_RECENTTABORDER         40445
 #define IDM_VIEW_SAVESESSION            40446
+#define IDM_VIEW_ASKFINDWRAP            40447
 #define IDM_HELP_ABOUT                  40500
 #define IDM_TRAY_RESTORE                40600
 #define IDM_TRAY_EXIT                   40601

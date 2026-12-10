@@ -385,6 +385,7 @@ int WINAPI WinMain(HINSTANCE hInstance,HINSTANCE hPrevInst,LPSTR lpCmdLine,int n
   FindIniFile();
   TestIniFile();
   CreateIniFile();
+  CreateDefaultIniFile(bIniArg);
   LoadFlags();
   Session_Init(bSeparate,bIniArg);
 
@@ -2124,6 +2125,11 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
   EnableCmd(hmenu,IDM_VIEW_SINGLEFILEINSTANCE,i);
   EnableCmd(hmenu,IDM_VIEW_NOSAVERECENT,i);
   EnableCmd(hmenu,IDM_VIEW_NOSAVEFINDREPL,i);
+  // The same choice as "Don't display this message again" in the question
+  CheckCmd(hmenu,IDM_VIEW_ASKFINDWRAP,
+    !(IniGetInt(L"Suppressed Messages",L"MsgFindWrap1",0) == 1 &&
+      IniGetInt(L"Suppressed Messages",L"MsgFindWrap2",0) == 1));
+  EnableCmd(hmenu,IDM_VIEW_ASKFINDWRAP,i);
   EnableCmd(hmenu,IDM_VIEW_SAVESETTINGS,i);
 
   i = (lstrlen(szIniFile) > 0 || lstrlen(szIniFile2) > 0);
@@ -3807,6 +3813,17 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case IDM_VIEW_NOSAVEFINDREPL:
       bSaveFindReplace = (bSaveFindReplace) ? FALSE : TRUE;
+      break;
+
+
+    case IDM_VIEW_ASKFINDWRAP:
+      {
+        // Find next and previous have a question each, they are kept in step
+        int i = (IniGetInt(L"Suppressed Messages",L"MsgFindWrap1",0) == 1 &&
+                 IniGetInt(L"Suppressed Messages",L"MsgFindWrap2",0) == 1) ? 0 : 1;
+        IniSetInt(L"Suppressed Messages",L"MsgFindWrap1",i);
+        IniSetInt(L"Suppressed Messages",L"MsgFindWrap2",i);
+      }
       break;
 
 
@@ -6091,6 +6108,37 @@ int TestIniFile() {
 int CreateIniFile() {
 
   return(CreateIniFileEx(szIniFile));
+}
+
+
+//=============================================================================
+//
+//  CreateDefaultIniFile() - Without an ini-file no settings are kept, so it's
+//  created if it wasn't found: where it was expected, and in %APPDATA% if that
+//  directory can't be written. A file given with /f is never redirected, and
+//  with /f0 there's no name at all.
+//
+int CreateDefaultIniFile(BOOL bIniArg) {
+
+  WCHAR tch[MAX_PATH];
+
+  if (lstrlen(szIniFile) || !lstrlen(szIniFile2))
+    return(0);
+
+  lstrcpy(tch,szIniFile2);
+  if (!CreateIniFileEx(tch)) {
+    if (bIniArg)
+      return(0);
+    if (S_OK != SHGetFolderPath(NULL,CSIDL_APPDATA,NULL,SHGFP_TYPE_CURRENT,tch))
+      return(0);
+    PathAppend(tch,L"Notepad3.ini");
+    if (!CreateIniFileEx(tch))
+      return(0);
+  }
+
+  lstrcpy(szIniFile,tch);
+  lstrcpy(szIniFile2,L"");
+  return(1);
 }
 
 

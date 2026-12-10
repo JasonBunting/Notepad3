@@ -62,6 +62,14 @@ Search in all Open Tabs
   you are asked whether to restart at the first one, unless the option
   "Don't wrap around" is turned on.
 
+  The question about restarting the search has the option "Don't
+  display this message again". It can be turned back on with Settings,
+  Ask Before Search Wraps Around.
+
+  If no ini-file is found, it's created at the first start: next to
+  Notepad3.exe, or in %APPDATA% if that directory can't be written.
+  Use /f0 to run without an ini-file.
+
   Replacing, and Select To Next and Previous (F2, Shift+F2), stay in the
   current tab.
 
