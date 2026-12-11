@@ -66,7 +66,7 @@ IDR_MAINWND MENU
 BEGIN
     POPUP "&File"
     BEGIN
-        MENUITEM "&New\tCtrl+N",                IDM_FILE_NEW
+        MENUITEM "&New\tCtrl+N, Ctrl+T",        IDM_FILE_NEW
         MENUITEM "&Open...\tCtrl+O",            IDM_FILE_OPEN
         MENUITEM "Re&vert\tF5",                 IDM_FILE_REVERT
         MENUITEM "&Save\tCtrl+S",               IDM_FILE_SAVE
@@ -289,7 +289,7 @@ BEGIN
     POPUP "&Settings"
     BEGIN
         MENUITEM "Insert Tabs as &Spaces",      IDM_VIEW_TABSASSPACES
-        MENUITEM "&Tab Settings...\tCtrl+T",    IDM_VIEW_TABSETTINGS
+        MENUITEM "&Tab Settings...",            IDM_VIEW_TABSETTINGS
         MENUITEM "&Word Wrap Settings...",      IDM_VIEW_WORDWRAPSETTINGS
         MENUITEM "&Long Line Settings...",      IDM_VIEW_LONGLINESETTINGS
         MENUITEM "Auto In&dent Text",           IDM_VIEW_AUTOINDENTTEXT
@@ -496,7 +496,7 @@ BEGIN
     "S",            IDM_EDIT_CONVERTTABS2,  VIRTKEY, CONTROL, ALT, NOINVERT
     "S",            IDM_EDIT_CONVERTTABS,   VIRTKEY, SHIFT, CONTROL,
                                                     NOINVERT
-    "T",            IDM_VIEW_TABSETTINGS,   VIRTKEY, CONTROL, NOINVERT
+    "T",            IDM_FILE_NEW,           VIRTKEY, CONTROL, NOINVERT
     "T",            IDM_VIEW_ALWAYSONTOP,   VIRTKEY, ALT, NOINVERT
     "T",            IDM_EDIT_CONVERTSPACES2, VIRTKEY, CONTROL, ALT, NOINVERT
     "T",            IDM_EDIT_CONVERTSPACES, VIRTKEY, SHIFT, CONTROL,

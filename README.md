@@ -160,6 +160,7 @@ Settings > Replace Windows Notepad makes Windows start Notepad3 wherever it woul
 | Ctrl+Shift+Tab | (none) | Previous tab |
 | Ctrl+F4 | Same as New | Close tab |
 | Ctrl+N | New file, replacing the current one | New file in a new tab |
+| Ctrl+T | Tab Settings | New file in a new tab, the same as Ctrl+N. Tab Settings is in the Settings menu, without a shortcut |
 
 Ctrl+W is still word wrap, as in Notepad2.
 

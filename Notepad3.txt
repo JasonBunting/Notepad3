@@ -635,6 +635,7 @@ Keyboard Shortcuts for Notepad3
   File
 
     Ctrl+N                New file in a new tab.
+    Ctrl+T                New file in a new tab (same as Ctrl+N).
     Ctrl+F4               Close tab.
     Ctrl+O                Open file.
     F5                    Reload file.
@@ -819,7 +820,6 @@ Keyboard Shortcuts for Notepad3
 
   Settings
 
-    Ctrl+T                Tab settings.
     Alt++                 Increase limit for long lines.
     Alt+-                 Decrease limit for long lines.
     Ctrl+Shift+H          Toggle auto close HTML/XML.
