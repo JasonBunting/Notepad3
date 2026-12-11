@@ -1931,7 +1931,7 @@ void MsgSize(HWND hwnd,WPARAM wParam,LPARAM lParam)
   HDWP hdwp;
 
   // Statusbar
-  int aWidth[6];
+  int aWidth[7];
 
   if (wParam == SIZE_MINIMIZED)
     return;
@@ -2002,7 +2002,8 @@ void MsgSize(HWND hwnd,WPARAM wParam,LPARAM lParam)
   aWidth[2] = aWidth[1] + StatusCalcPaneWidth(hwndStatus,L"Unicode BE BOM");
   aWidth[3] = aWidth[2] + StatusCalcPaneWidth(hwndStatus,L"CR+LF");
   aWidth[4] = aWidth[3] + StatusCalcPaneWidth(hwndStatus,L"OVR");
-  aWidth[5] = -1;
+  aWidth[5] = aWidth[4] + StatusCalcPaneWidth(hwndStatus,L"Zoom +20");
+  aWidth[6] = -1;
 
   SendMessage(hwndStatus,SB_SETPARTS,COUNTOF(aWidth),(LPARAM)aWidth);
 
@@ -5132,6 +5133,8 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
         case SCN_ZOOM:
           // Each tab has its own zoom, and it's not always the active one
           UpdateLineNumberWidthEx(((LPNMHDR)lParam)->hwndFrom);
+          if (((LPNMHDR)lParam)->hwndFrom == hwndEdit)
+            UpdateStatusbar();
           break;
 
         case SCN_MODIFIED:
@@ -5250,6 +5253,10 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
               case STATUS_OVRMODE:
                 SendMessage(hwndEdit,SCI_EDITTOGGLEOVERTYPE,0,0);
+                return TRUE;
+
+              case STATUS_ZOOM:
+                SendMessage(hwnd,WM_COMMAND,MAKELONG(IDM_VIEW_RESETZOOM,1),0);
                 return TRUE;
 
               default:
@@ -6581,6 +6588,13 @@ void UpdateStatusbar()
   StatusSetText(hwndStatus,STATUS_CODEPAGE,mEncoding[pCurDoc->iEncoding].wchLabel);
   StatusSetText(hwndStatus,STATUS_EOLMODE,tchEOLMode);
   StatusSetText(hwndStatus,STATUS_OVRMODE,tchOvrMode);
+  {
+    // The zoom of the tab, in points added to the font size
+    WCHAR tchZoom[32];
+    int iZoom = (int)SendMessage(hwndEdit,SCI_GETZOOM,0,0);
+    wsprintf(tchZoom,(iZoom >= 0) ? L"Zoom +%i" : L"Zoom %i",iZoom);
+    StatusSetText(hwndStatus,STATUS_ZOOM,tchZoom);
+  }
   StatusSetText(hwndStatus,STATUS_LEXER,tchLexerName);
 
   //InvalidateRect(hwndStatus,NULL,TRUE);

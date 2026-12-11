@@ -60,6 +60,9 @@ Zoom
   The zoom (Ctrl+mouse wheel) belongs to each tab. A new tab starts with
   the zoom of the tab it was opened from, and each tab's zoom is kept
   across restarts with the open tabs.
+  The status bar shows the zoom of the active tab, for example
+  "Zoom +3": the points added to the font size. Double-click it to
+  reset the zoom.
 
 
 Dark Mode

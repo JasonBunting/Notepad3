@@ -27,7 +27,7 @@ This project is not affiliated with or endorsed by Florian Balmer. It is also un
 - Starting the editor again, or opening a file from Explorer, adds a tab to the window that is already running. Alt+N, Alt+0 and the `/n` command-line switch still open a separate window.
 - Closing a modified tab asks to save. Closing the window doesn't, the tabs are back on the next start (see below).
 - A tab whose file changed on disk is marked, and you are asked about it when you switch to that tab.
-- Scheme, encoding, line endings and read-only state belong to each tab. View settings such as zoom, line numbers and scheme styles apply to all tabs.
+- Scheme, encoding, line endings, zoom and read-only state belong to each tab. View settings such as line numbers and scheme styles apply to all tabs.
 
 ### Open tabs and unsaved text are kept
 
@@ -144,7 +144,7 @@ Ctrl+W is still word wrap, as in Notepad2.
 
 Settings > Recently Used Tab Order makes Ctrl+Tab move through tabs in the order you last used them, so a quick Ctrl+Tab switches between your two most recent tabs.
 
-Zoom (Ctrl+mouse wheel, Ctrl++, Ctrl+-) belongs to each tab. A new tab starts with the zoom of the tab it was opened from, and each tab's zoom is kept across restarts with the rest of the session.
+Zoom (Ctrl+mouse wheel, Ctrl++, Ctrl+-) belongs to each tab. A new tab starts with the zoom of the tab it was opened from, and each tab's zoom is kept across restarts with the rest of the session. The status bar shows the active tab's zoom as `Zoom +0`, `Zoom +3` or `Zoom -2`: the points added to the font size. Double-click it to reset the zoom (Ctrl+/).
 
 The full shortcut list and the original feature documentation are in [Notepad3.txt](Notepad3.txt).
 
