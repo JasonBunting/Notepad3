@@ -182,7 +182,13 @@ msbuild Notepad3.sln -p:Configuration=Release -p:Platform=x64
 
 Configurations are `Debug` and `Release`, for `x64` only; there is no 32-bit build. Output goes to `build\bin\x64\<Configuration>\Notepad3.exe`.
 
-Release builds link the Visual C++ runtime dynamically, so the executable needs the Visual C++ Redistributable on the machine it runs on.
+Release builds link the Visual C++ runtime statically, so `Notepad3.exe` is self-contained: it needs only DLLs that are part of Windows, and no Visual C++ Redistributable. Debug builds use the runtime DLLs of the Visual Studio installation.
+
+### Installing on another machine
+
+1. Copy the Release `Notepad3.exe` to a permanent folder you can write to. The settings file and the saved tabs are kept beside it.
+2. Start it once; it creates `Notepad3.ini` there. To carry settings over, copy an existing `Notepad3.ini` beside the exe first. Don't copy a `Notepad3.session` folder between machines: its tabs refer to files of the machine it came from.
+3. Optionally choose Settings > Replace Windows Notepad from that copy (see above).
 
 ## Settings file
 
