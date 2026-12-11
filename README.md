@@ -19,6 +19,7 @@ This project is not affiliated with or endorsed by Florian Balmer. It is also un
 | Larger toolbar icons, following the display scaling | Done |
 | Markdown syntax highlighting | Done |
 | Menu item to replace Windows Notepad | Done |
+| Dark mode for the editor, the main window and the menus | Done |
 
 ### Tabs
 
@@ -110,6 +111,16 @@ Files ending in `.md`, `.markdown`, `.mdown`, `.mkd`, `.mkdn` or `.mdwn` open wi
 - A heading needs a space after its `#` marks. An underscore inside a word (`snake_case_name`) is not emphasis. Emphasis or inline code left open ends at the next empty line.
 - Known gaps: underlined (`===`) headings, tables and inline HTML are not coloured; a list marker indented four or more spaces is not recognised; `~~~` fences need an empty line before them.
 - The highlighting comes from Scintilla's Markdown lexer (`scintilla/lexers/LexMarkdown.cxx`) with a few fixes, each marked `[Notepad3]` in that file.
+
+### Dark mode
+
+Settings > Color Mode chooses Light, Dark or Follow Windows, which uses the app mode set in Windows (Settings > Personalization > Colors) and changes along with it. The change takes effect at once in every tab and is kept with the other settings (`ColorMode`: 0 Light, 1 Dark, 2 Follow Windows). Light is the default, and looks exactly as before.
+
+- Dark mode covers the editor, the title bar, the menu bar and the menus, the toolbar, the tab strip, the status bar, the scrollbars and the Find All panel. Dialogs, message boxes and tooltips stay light, and the toolbar icons are the same in both modes.
+- Each scheme has a dark colour set of its own: Customize Schemes, Import and Export work on the set of the mode in use. The dark colours are kept in sections of their own in the settings file, named after the scheme with ` (Dark)` added, for example `[Default Text (Dark)]`, and only once you change one; your light colours are never touched by the dark mode.
+- A dark value that holds only colours (`fore`, `back`, `alpha`, `eolfilled`) takes the font, size, bold and the other attributes from the light value, so a font chosen once applies in both modes. Default Font in dark mode changes the light value's font. A dark value with a font or other attribute of its own uses it as it is.
+- Printing always uses the light colours.
+- The dark menu bar and scrollbars use functions Windows 10 and 11 don't document. Where they are missing, those parts stay light.
 
 ### Replacing Windows Notepad
 

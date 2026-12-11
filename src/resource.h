@@ -337,6 +337,9 @@
 #define IDM_VIEW_TBICONS_LARGE          40451
 #define IDM_VIEW_TBICONS_XLARGE         40452
 #define IDM_VIEW_REPLACENOTEPAD         40453
+#define IDM_VIEW_COLORMODE_LIGHT        40454
+#define IDM_VIEW_COLORMODE_DARK         40455
+#define IDM_VIEW_COLORMODE_SYSTEM       40456
 #define IDM_HELP_ABOUT                  40500
 #define IDM_TRAY_RESTORE                40600
 #define IDM_TRAY_EXIT                   40601

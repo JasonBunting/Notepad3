@@ -38,6 +38,7 @@
 #include "session.h"
 #include "dialogs.h"
 #include "helpers.h"
+#include "DarkMode.h"
 #include "resource.h"
 
 
@@ -314,6 +315,7 @@ void      UpdateBraceMatch();
 void      ApplyViewSettings(DOCUMENT*);
 void      ApplyViewSettingsToAll();
 void      ApplyStylesToOthers();
+void      ApplyColorMode(HWND);
 void      InstallFileWatching(DOCUMENT*);
 void      StopFileWatching(DOCUMENT*);
 void      SetChangePending(DOCUMENT*);
@@ -441,6 +443,10 @@ int WINAPI WinMain(HINSTANCE hInstance,HINSTANCE hPrevInst,LPSTR lpCmdLine,int n
 
   // Load Settings
   LoadSettings();
+
+  // Color mode, before any window is created
+  DarkMode_Init();
+  Style_SetDarkMode(DarkMode_IsActive());
 
   if (!InitApplication(hInstance))
     return FALSE;
@@ -647,6 +653,10 @@ HWND InitInstance(HINSTANCE hInstance,LPSTR pszCmdLine,int nCmdShow)
                NULL,
                hInstance,
                NULL);
+
+  // Dark title bar and menus, before the window is shown
+  if (hwndMain)
+    DarkMode_ApplyToMainWindow(hwndMain,FALSE);
 
   if (wi.max)
     nCmdShow = SW_SHOWMAXIMIZED;
@@ -881,6 +891,13 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 {
   static BOOL bShutdownOK;
 
+  // Dark menu bar and background, nothing in light mode
+  {
+    LRESULT lr;
+    if (DarkMode_MainWndProc(hwnd,umsg,wParam,lParam,&lr))
+      return(lr);
+  }
+
   switch(umsg)
   {
 
@@ -1008,6 +1025,10 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
 
     case WM_SETTINGCHANGE:
+      // Follow Windows switching between light and dark mode
+      if (DarkMode_IsColorSchemeChange(lParam) && iColorMode == COLORMODE_SYSTEM &&
+          DarkMode_Update())
+        ApplyColorMode(hwnd);
       SendMessage(hwndTabBar,umsg,wParam,lParam);
       if (!IsIconic(hwnd))
         SendWMSize(hwnd);
@@ -1791,6 +1812,9 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
   GetWindowRect(hwndReBar,&rc);
   cyReBar = rc.bottom - rc.top;
 
+  // Drawn dark in dark mode
+  DarkMode_SubclassBars(hwndStatus,hwndReBar);
+
   cyReBarFrame = bIsAppThemed ? 0 : 2;
 }
 
@@ -2256,6 +2280,8 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
   else
     i = IDM_VIEW_TBICONS_AUTO;
   CheckMenuRadioItem(hmenu,IDM_VIEW_TBICONS_AUTO,IDM_VIEW_TBICONS_XLARGE,i,MF_BYCOMMAND);
+  CheckMenuRadioItem(hmenu,IDM_VIEW_COLORMODE_LIGHT,IDM_VIEW_COLORMODE_SYSTEM,
+    IDM_VIEW_COLORMODE_LIGHT + iColorMode,MF_BYCOMMAND);
 
   i = (int)SendMessage(hwndEdit,SCI_GETLEXER,0,0);
   //EnableCmd(hmenu,IDM_VIEW_AUTOCLOSETAGS,(i == SCLEX_HTML || i == SCLEX_XML));
@@ -3881,6 +3907,15 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
       break;
 
 
+    case IDM_VIEW_COLORMODE_LIGHT:
+    case IDM_VIEW_COLORMODE_DARK:
+    case IDM_VIEW_COLORMODE_SYSTEM:
+      iColorMode = LOWORD(wParam) - IDM_VIEW_COLORMODE_LIGHT;
+      if (DarkMode_Update())
+        ApplyColorMode(hwnd);
+      break;
+
+
     case IDM_VIEW_STATUSBAR:
       if (bShowStatusbar) {
         bShowStatusbar = 0;
@@ -5120,6 +5155,9 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case IDC_TOOLBAR:
 
+      if (pnmh->code == NM_CUSTOMDRAW && DarkMode_IsActive())
+        return DarkMode_ToolbarCustomDraw((LPNMTBCUSTOMDRAW)lParam);
+
       switch(pnmh->code)
       {
 
@@ -5466,6 +5504,10 @@ void LoadSettings()
   if (iToolbarIconSize != 16 && iToolbarIconSize != 24 && iToolbarIconSize != 32 && iToolbarIconSize != 42)
     iToolbarIconSize = 0;
 
+  iColorMode = IniSectionGetInt(pIniSection,L"ColorMode",COLORMODE_LIGHT);
+  if (iColorMode != COLORMODE_DARK && iColorMode != COLORMODE_SYSTEM)
+    iColorMode = COLORMODE_LIGHT;
+
   bShowStatusbar = IniSectionGetInt(pIniSection,L"ShowStatusbar",1);
   if (bShowStatusbar) bShowStatusbar = 1;
 
@@ -5661,6 +5703,7 @@ void SaveSettings(BOOL bSaveSettingsNow)
   IniSectionSetString(pIniSection,L"ToolbarButtons",tchToolbarButtons);
   IniSectionSetInt(pIniSection,L"ShowToolbar",bShowToolbar);
   IniSectionSetInt(pIniSection,L"ToolbarIconSize",iToolbarIconSize);
+  IniSectionSetInt(pIniSection,L"ColorMode",iColorMode);
   IniSectionSetInt(pIniSection,L"ShowStatusbar",bShowStatusbar);
   IniSectionSetInt(pIniSection,L"EncodingDlgSizeX",cxEncodingDlg);
   IniSectionSetInt(pIniSection,L"EncodingDlgSizeY",cyEncodingDlg);
@@ -6730,6 +6773,30 @@ void ApplyStylesToOthers()
 
 //=============================================================================
 //
+//  ApplyColorMode() - After a switch between light and dark mode: the colours
+//  of every editor, the controls, the window frame and the menus
+//
+//
+void ApplyColorMode(HWND hwnd)
+{
+  int i;
+
+  Style_SetDarkMode(DarkMode_IsActive());
+  Style_SetLexer(hwndEdit,pCurDoc->pLexCurrent);
+  ApplyStylesToOthers();
+  UpdateLineNumberWidth();
+
+  for (i = 0; i < Doc_GetCount(); i++)
+    DarkMode_ApplyToControl(Doc_Get(i)->hwndEdit,L"DarkMode_Explorer");
+  FindAll_ApplyColorMode();
+
+  DarkMode_ApplyToMainWindow(hwnd,TRUE);
+  UpdateStatusbar();
+}
+
+
+//=============================================================================
+//
 //  UpdateBraceMatch() - Also updates toolbar and statusbar
 //
 //
@@ -6780,6 +6847,7 @@ DOCUMENT *DocCreate(HWND hwnd)
   SetWindowPos(pDoc->hwndEdit,HWND_TOP,0,0,0,0,
     SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|(bFirst ? 0 : SWP_HIDEWINDOW));
   UpdateEditBorder(pDoc->hwndEdit);
+  DarkMode_ApplyToControl(pDoc->hwndEdit,L"DarkMode_Explorer");  // scrollbars
 
   ApplyDefaultSettings(pDoc);
   ApplyViewSettings(pDoc);

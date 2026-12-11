@@ -55,6 +55,7 @@ HGLOBAL hDevNames = NULL;
 //  EditPrint() - Code from SciTE
 //
 extern "C" HWND hwndStatus;
+extern "C" void Style_PrintColors(HWND,BOOL);
 
 void StatusUpdatePrintPage(int iPageNum)
 {
@@ -270,6 +271,9 @@ extern "C" BOOL EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
     return FALSE;
   }
 
+  // In dark mode, print with the light colours
+  Style_PrintColors(hwnd,TRUE);
+
   // Get current date...
   SYSTEMTIME st;
   GetLocalTime(&st);
@@ -426,6 +430,8 @@ extern "C" BOOL EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
   }
 
   SendMessage(hwnd,SCI_FORMATRANGE, FALSE, 0);
+
+  Style_PrintColors(hwnd,FALSE);
 
   EndDoc(hdc);
   DeleteDC(hdc);

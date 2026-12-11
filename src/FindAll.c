@@ -25,6 +25,7 @@
 #include "tabs.h"
 #include "findall.h"
 #include "helpers.h"
+#include "DarkMode.h"
 #include "resource.h"
 
 
@@ -568,6 +569,7 @@ static LRESULT CALLBACK FindAll_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
   {
     case WM_CREATE:
       FindAll_CreateChildren(hwnd,((LPCREATESTRUCT)lParam)->hInstance);
+      FindAll_ApplyColorMode();
       return 0;
 
     case WM_DESTROY:
@@ -602,10 +604,33 @@ static LRESULT CALLBACK FindAll_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
         RECT rc;
         HDC hdc = BeginPaint(hwnd,&ps);
         GetClientRect(hwnd,&rc);
-        DrawEdge(hdc,&rc,EDGE_ETCHED,BF_TOP);
+        if (DarkMode_IsActive()) {
+          rc.bottom = rc.top + 1;
+          FillRect(hdc,&rc,DarkMode_GetSysColorBrush(COLOR_BTNSHADOW));
+        }
+        else
+          DrawEdge(hdc,&rc,EDGE_ETCHED,BF_TOP);
         EndPaint(hwnd,&ps);
       }
       return 0;
+
+    case WM_ERASEBKGND:
+      if (DarkMode_IsActive()) {
+        RECT rc;
+        GetClientRect(hwnd,&rc);
+        FillRect((HDC)wParam,&rc,DarkMode_GetSysColorBrush(COLOR_BTNFACE));
+        return 1;
+      }
+      break;
+
+    case WM_CTLCOLORSTATIC:
+    case WM_CTLCOLORBTN:
+      if (DarkMode_IsActive()) {
+        SetTextColor((HDC)wParam,DarkMode_GetSysColor(COLOR_BTNTEXT));
+        SetBkColor((HDC)wParam,DarkMode_GetSysColor(COLOR_BTNFACE));
+        return (LRESULT)DarkMode_GetSysColorBrush(COLOR_BTNFACE);
+      }
+      break;
 
     // The top edge changes the height
     case WM_SETCURSOR:
@@ -712,6 +737,21 @@ static LRESULT CALLBACK FindAll_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
   }
 
   return DefWindowProc(hwnd,umsg,wParam,lParam);
+}
+
+
+//=============================================================================
+//
+//  FindAll_ApplyColorMode() - After a switch between light and dark mode
+//
+void FindAll_ApplyColorMode()
+{
+  if (!hwndList)
+    return;
+  DarkMode_ApplyToListView(hwndList);
+  DarkMode_ApplyToControl(hwndClose,L"DarkMode_Explorer");
+  if (hwndFindAll)
+    RedrawWindow(hwndFindAll,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
 }
 
 

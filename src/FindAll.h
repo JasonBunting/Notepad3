@@ -30,6 +30,7 @@ BOOL FindAll_IsShown();
 BOOL FindAll_HasFocus();
 int  FindAll_GetLayoutHeight(int);
 void FindAll_DocClosed(const DOCUMENT*);
+void FindAll_ApplyColorMode();
 
 
 #endif

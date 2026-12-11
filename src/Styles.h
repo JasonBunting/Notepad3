@@ -29,7 +29,9 @@ typedef struct _editstyle
   int rid;
   WCHAR* pszName;
   WCHAR* pszDefault;
-  WCHAR  szValue[128];
+  WCHAR  szValue[128];     // the active colour mode's value
+  WCHAR  szValueAlt[128];  // the other mode's value, swapped in by Style_SetDarkMode()
+  WCHAR* pszDefaultDark;   // built by Style_Load() from pszDefault
 
 } EDITSTYLE, *PEDITSTYLE;
 
@@ -59,6 +61,9 @@ typedef struct _editlexer
 
 
 void   Style_Load();
+void   Style_SetDarkMode(BOOL);
+BOOL   Style_IsDarkMode();
+void   Style_PrintColors(HWND,BOOL);
 void   Style_Save();
 BOOL   Style_Import(HWND);
 BOOL   Style_Export(HWND);

@@ -62,6 +62,16 @@ Zoom
   across restarts with the open tabs.
 
 
+Dark Mode
+
+  Settings > Color Mode switches between Light, Dark and Follow
+  Windows. Dark mode covers the editor, the main window and the menus;
+  dialogs stay light. Each scheme has its own dark colours, kept in
+  "<scheme> (Dark)" sections of the ini-file, and Customize Schemes
+  edits the colours of the mode in use. Printing uses the light
+  colours.
+
+
 Settings File
 
   If no ini-file is found, it's created at the first start: next to

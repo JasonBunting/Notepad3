@@ -330,6 +330,12 @@ BEGIN
             MENUITEM "E&xtra Large",                IDM_VIEW_TBICONS_XLARGE
         END
         MENUITEM "Sh&ow Statusbar",             IDM_VIEW_STATUSBAR
+        POPUP "Color Mode"
+        BEGIN
+            MENUITEM "&Light",                      IDM_VIEW_COLORMODE_LIGHT
+            MENUITEM "&Dark",                       IDM_VIEW_COLORMODE_DARK
+            MENUITEM "&Follow Windows",             IDM_VIEW_COLORMODE_SYSTEM
+        END
         MENUITEM SEPARATOR
         MENUITEM "Replace Windows Notepad...",  IDM_VIEW_REPLACENOTEPAD
         MENUITEM SEPARATOR

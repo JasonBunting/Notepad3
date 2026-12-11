@@ -1037,6 +1037,338 @@ extern BOOL bHiliteCurrentLine;
 
 //=============================================================================
 //
+//  Dark colour set
+//
+//  Each style keeps two values: szValue for the active mode, which is what
+//  everything else reads and edits, and szValueAlt for the other one.
+//  Style_SetDarkMode() swaps them. The light values stay in the scheme's own
+//  ini section, the dark ones in "<scheme> (Dark)".
+//
+//  A dark value normally holds only colours (fore, back, alpha, eolfilled);
+//  the font, size, bold and the other attributes then come from the light
+//  value, so a font chosen once applies in both modes. A dark value that
+//  holds any other attribute is used as it is.
+//
+BOOL bStylesDark = FALSE;
+BOOL fDarkStylesModified = FALSE;
+
+// Colours of the built-in light schemes, and what they become in the dark set
+static const int iDarkFore[][2] = {
+  { 0x000000, 0xD4D4D4 }, { 0x000080, 0x7C9CE8 }, { 0x000088, 0x7C9CE8 },
+  { 0x0000FF, 0x6A9AF8 }, { 0x003CE6, 0x6A9EF0 }, { 0x006633, 0x7CBF7C },
+  { 0x0066CC, 0x4FA8E8 }, { 0x008000, 0x6A9955 }, { 0x008800, 0x6AAA55 },
+  { 0x0A246A, 0x569CD6 }, { 0x1A1AA6, 0x8A8AF0 }, { 0x3A6EA5, 0x7FAEDC },
+  { 0x505050, 0xA0A0A0 }, { 0x646464, 0x9A9A9A }, { 0x648000, 0xA8C060 },
+  { 0x660066, 0xB878B8 }, { 0x666600, 0xB8B860 }, { 0x800080, 0xC586C0 },
+  { 0x804000, 0xC89060 }, { 0x808080, 0x8A8A8A }, { 0x880000, 0xE07070 },
+  { 0x881280, 0xC080C0 }, { 0x994500, 0xD08850 }, { 0xA0A0A0, 0x808080 },
+  { 0xA46000, 0xD7A050 }, { 0xB000B0, 0xC586C0 }, { 0xC80000, 0xF07070 },
+  { 0xE24000, 0xF08050 }, { 0xFF0000, 0xF07878 }, { 0xFF00FF, 0xE070E0 },
+  { 0xFF4000, 0xF08050 }, { 0xFF8000, 0xE0A060 }, { 0xFF9C00, 0xE8A040 },
+  { 0xFFC000, 0xE0B040 } };
+
+static const int iDarkBack[][2] = {
+  { 0x99D7FF, 0x1E4060 }, { 0xC0FF60, 0x2E4A1E }, { 0xF2F2F2, 0x2A2A2A },
+  { 0xF4F4F4, 0x2A2A2A }, { 0xFF8060, 0x5A2A22 }, { 0xFFC000, 0x5A4510 },
+  { 0xFFCCFF, 0x45284A }, { 0xFFD24D, 0x4A3E10 }, { 0xFFE2FF, 0x3A2A3A },
+  { 0xFFF1A8, 0x3A3420 }, { 0xFFFF80, 0x45421A }, { 0xFFFFC0, 0x36361E } };
+
+// The shared styles of "Default Text", both the 1st and the 2nd set
+static const WCHAR* pszDarkDefault[12] = {
+  L"fore:#D4D4D4; back:#1E1E1E",          // default style
+  L"fore:#858585; back:#252526",          // margins and line numbers
+  L"fore:#FFD27A",                        // matching braces
+  L"fore:#F47070",                        // matching braces error
+  L"",                                    // control characters (font)
+  L"fore:#404040",                        // indentation guide
+  L"back:#264F78; eolfilled",             // selected text
+  L"fore:#707070",                        // whitespace
+  L"back:#FFFFFF; alpha:24",              // current line background
+  L"fore:#E0E0E0",                        // caret
+  L"fore:#454545; back:#3A2E2E",          // long line marker
+  L"" };                                  // extra line spacing
+
+
+// rgb is 0xRRGGBB here, as written in the style strings
+static int Style_HslMap(int rgb,BOOL bFore)
+{
+  double r = ((rgb >> 16) & 0xFF) / 255.0;
+  double g = ((rgb >> 8) & 0xFF) / 255.0;
+  double b = (rgb & 0xFF) / 255.0;
+  double mx = max(r,max(g,b)), mn = min(r,min(g,b));
+  double h = 0, s = 0, l = (mx + mn) / 2, q, p, t[3];
+  int i, c[3];
+
+  if (mx != mn) {
+    double d = mx - mn;
+    s = (l > 0.5) ? d / (2 - mx - mn) : d / (mx + mn);
+    if (mx == r)      h = (g - b) / d + ((g < b) ? 6 : 0);
+    else if (mx == g) h = (b - r) / d + 2;
+    else              h = (r - g) / d + 4;
+    h /= 6;
+  }
+
+  // Text gets light and a little less saturated, backgrounds dark and muted
+  if (bFore) {
+    l = (l < 0.6) ? 0.62 + (0.6 - l) * 0.35 : l * 0.9;
+    s *= 0.75;
+  }
+  else {
+    l = 0.12 + (1 - l) * 0.4;
+    s *= 0.5;
+  }
+
+  q = (l < 0.5) ? l * (1 + s) : l + s - l * s;
+  p = 2 * l - q;
+  t[0] = h + 1.0/3; t[1] = h; t[2] = h - 1.0/3;
+  for (i = 0; i < 3; i++) {
+    double v, tc = t[i];
+    if (tc < 0) tc += 1;
+    if (tc > 1) tc -= 1;
+    if (s == 0)           v = l;
+    else if (tc < 1.0/6)  v = p + (q - p) * 6 * tc;
+    else if (tc < 0.5)    v = q;
+    else if (tc < 2.0/3)  v = p + (q - p) * (2.0/3 - tc) * 6;
+    else                  v = p;
+    c[i] = (int)(v * 255 + 0.5);
+    c[i] = max(min(c[i],255),0);
+  }
+  return (c[0] << 16) | (c[1] << 8) | c[2];
+}
+
+
+static int Style_DarkColor(int rgb,BOOL bFore)
+{
+  int i;
+  if (bFore) {
+    for (i = 0; i < COUNTOF(iDarkFore); i++)
+      if (iDarkFore[i][0] == rgb)
+        return iDarkFore[i][1];
+  }
+  else {
+    for (i = 0; i < COUNTOF(iDarkBack); i++)
+      if (iDarkBack[i][0] == rgb)
+        return iDarkBack[i][1];
+  }
+  return Style_HslMap(rgb,bFore);
+}
+
+
+// The attributes a dark value holds by itself
+static BOOL Style_IsColorToken(LPCWSTR pTok,int cch)
+{
+  return ((cch >= 5 && (StrCmpNI(pTok,L"fore:",5) == 0 ||
+                        StrCmpNI(pTok,L"back:",5) == 0)) ||
+          (cch >= 6 && StrCmpNI(pTok,L"alpha:",6) == 0) ||
+          (cch == 9 && StrCmpNI(pTok,L"eolfilled",9) == 0));
+}
+
+
+// Appends the tokens of lpszStyle that are colours (bColor) or that are not
+static void Style_AppendTokens(LPWSTR lpszOut,int cchOut,LPCWSTR lpszStyle,BOOL bColor)
+{
+  LPCWSTR p = lpszStyle;
+  while (*p) {
+    LPCWSTR pEnd;
+    int cch;
+    while (*p == L' ' || *p == L';')
+      p++;
+    if (!*p)
+      break;
+    pEnd = p;
+    while (*pEnd && *pEnd != L';')
+      pEnd++;
+    cch = (int)(pEnd - p);
+    while (cch > 0 && p[cch-1] == L' ')
+      cch--;
+    if (cch > 0 && (Style_IsColorToken(p,cch) ? bColor : !bColor) &&
+        lstrlen(lpszOut) + cch + 3 < cchOut) {
+      if (*lpszOut)
+        lstrcat(lpszOut,L"; ");
+      {
+        int n = lstrlen(lpszOut), k;
+        for (k = 0; k < cch; k++)
+          lpszOut[n+k] = p[k];
+        lpszOut[n+cch] = 0;
+      }
+    }
+    p = pEnd;
+  }
+}
+
+
+static BOOL Style_HasNonColorTokens(LPCWSTR lpszStyle)
+{
+  WCHAR wch[256] = L"";
+  Style_AppendTokens(wch,COUNTOF(wch),lpszStyle,FALSE);
+  return (*wch != 0);
+}
+
+
+// The dark default of a built-in light value: its colours, mapped
+static void Style_MakeDarkDefault(LPCWSTR lpszLight,LPWSTR lpszDark,int cchDark)
+{
+  WCHAR wchColors[256] = L"";
+  LPCWSTR p;
+
+  *lpszDark = 0;
+  Style_AppendTokens(wchColors,COUNTOF(wchColors),lpszLight,TRUE);
+  p = wchColors;
+  while (*p) {
+    WCHAR tch[64];
+    LPCWSTR pEnd = StrChr(p,L';');
+    int cch = pEnd ? (int)(pEnd - p) : lstrlen(p);
+    int irgb;
+    lstrcpyn(tch,p,min(cch + 1,COUNTOF(tch)));
+    if ((StrCmpNI(tch,L"fore:#",6) == 0 || StrCmpNI(tch,L"back:#",6) == 0) &&
+        lstrlen(tch) >= 12) {
+      BOOL bFore = (StrCmpNI(tch,L"fore",4) == 0);
+      irgb = (int)wcstol(tch + 6,NULL,16);
+      wsprintf(tch,L"%s:#%06X",bFore ? L"fore" : L"back",Style_DarkColor(irgb,bFore));
+    }
+    if (*lpszDark && lstrlen(lpszDark) + 2 < cchDark)
+      lstrcat(lpszDark,L"; ");
+    if (lstrlen(lpszDark) + lstrlen(tch) < cchDark)
+      lstrcat(lpszDark,tch);
+    p = pEnd ? pEnd + 1 : p + cch;
+    while (*p == L' ')
+      p++;
+  }
+}
+
+
+static void Style_InitDarkDefaults()
+{
+  int i,iLexer;
+  static BOOL bDone = FALSE;
+
+  if (bDone)
+    return;
+  bDone = TRUE;
+
+  for (iLexer = 0; iLexer < NUMLEXERS; iLexer++) {
+    for (i = 0; pLexArray[iLexer]->Styles[i].iStyle != -1; i++) {
+      PEDITSTYLE pStyle = &pLexArray[iLexer]->Styles[i];
+      WCHAR wch[128];
+      if (pLexArray[iLexer] == &lexDefault && i < 24)
+        lstrcpyn(wch,pszDarkDefault[i % 12],COUNTOF(wch));
+      else
+        Style_MakeDarkDefault(pStyle->pszDefault,wch,COUNTOF(wch));
+      pStyle->pszDefaultDark = StrDup(wch);
+    }
+  }
+}
+
+
+//=============================================================================
+//
+//  Style_Eff() - The value to apply: in dark mode a dark value of colours
+//                only gets the other attributes from the light value
+//
+static LPCWSTR Style_Eff(PEDITSTYLE pStyle)
+{
+  static WCHAR wchBuf[4][256];
+  static int iBuf = 0;
+  LPWSTR lpsz;
+
+  if (!bStylesDark || Style_HasNonColorTokens(pStyle->szValue))
+    return pStyle->szValue;
+
+  lpsz = wchBuf[iBuf];
+  iBuf = (iBuf + 1) % COUNTOF(wchBuf);
+  *lpsz = 0;
+  Style_AppendTokens(lpsz,COUNTOF(wchBuf[0]),pStyle->szValueAlt,FALSE);
+  Style_AppendTokens(lpsz,COUNTOF(wchBuf[0]),pStyle->szValue,TRUE);
+  return lpsz;
+}
+
+
+static LPCWSTR Style_GetDefault(PEDITSTYLE pStyle)
+{
+  return (bStylesDark && pStyle->pszDefaultDark) ? pStyle->pszDefaultDark : pStyle->pszDefault;
+}
+
+
+static void Style_SetModified()
+{
+  if (bStylesDark)
+    fDarkStylesModified = TRUE;
+  else
+    fStylesModified = TRUE;
+}
+
+
+// The ini section of a scheme in the active mode, or in the given one
+static void Style_GetSectionName(PEDITLEXER pLex,BOOL bDark,LPWSTR lpszSection,int cchSection)
+{
+  if (bDark)
+    wnsprintf(lpszSection,cchSection,L"%s (Dark)",pLex->pszName);
+  else
+    lstrcpyn(lpszSection,pLex->pszName,cchSection);
+}
+
+
+//=============================================================================
+//
+//  Style_SetDarkMode() - Makes the dark or the light set the active one;
+//                        the caller applies the styles to the editors
+//
+void Style_SetDarkMode(BOOL bDark)
+{
+  int i,iLexer;
+
+  bDark = bDark ? TRUE : FALSE;
+  if (bDark == bStylesDark)
+    return;
+
+  for (iLexer = 0; iLexer < NUMLEXERS; iLexer++) {
+    for (i = 0; pLexArray[iLexer]->Styles[i].iStyle != -1; i++) {
+      PEDITSTYLE pStyle = &pLexArray[iLexer]->Styles[i];
+      WCHAR wch[COUNTOF(pStyle->szValue)];
+      lstrcpyn(wch,pStyle->szValue,COUNTOF(wch));
+      lstrcpyn(pStyle->szValue,pStyle->szValueAlt,COUNTOF(pStyle->szValue));
+      lstrcpyn(pStyle->szValueAlt,wch,COUNTOF(pStyle->szValueAlt));
+    }
+  }
+  bStylesDark = bDark;
+}
+
+
+BOOL Style_IsDarkMode()
+{
+  return bStylesDark;
+}
+
+
+//=============================================================================
+//
+//  Style_PrintColors() - Printing uses the light set in both modes;
+//                        called with TRUE before and FALSE after printing
+//
+void Style_PrintColors(HWND hwnd,BOOL bBegin)
+{
+  static BOOL bSwapped = FALSE;
+
+  if (bBegin) {
+    if (!bStylesDark)
+      return;
+    SendMessage(hwnd,WM_SETREDRAW,FALSE,0);
+    Style_SetDarkMode(FALSE);
+    Style_SetLexer(hwnd,pCurDoc->pLexCurrent);
+    bSwapped = TRUE;
+  }
+  else if (bSwapped) {
+    bSwapped = FALSE;
+    Style_SetDarkMode(TRUE);
+    Style_SetLexer(hwnd,pCurDoc->pLexCurrent);
+    SendMessage(hwnd,WM_SETREDRAW,TRUE,0);
+    InvalidateRect(hwnd,NULL,TRUE);
+  }
+}
+
+
+//=============================================================================
+//
 //  Style_Load()
 //
 void Style_Load()
@@ -1107,9 +1439,24 @@ void Style_Load()
     while (pLexArray[iLexer]->Styles[i].iStyle != -1) {
       IniSectionGetString(pIniSection,pLexArray[iLexer]->Styles[i].pszName,
         pLexArray[iLexer]->Styles[i].pszDefault,
-        pLexArray[iLexer]->Styles[i].szValue,
+        (bStylesDark) ? pLexArray[iLexer]->Styles[i].szValueAlt : pLexArray[iLexer]->Styles[i].szValue,
         COUNTOF(pLexArray[iLexer]->Styles[i].szValue));
       i++;
+    }
+  }
+
+  // The dark set, kept as the other set until Style_SetDarkMode()
+  Style_InitDarkDefaults();
+  for (iLexer = 0; iLexer < NUMLEXERS; iLexer++) {
+    WCHAR wchSection[128];
+    PEDITLEXER pLex = pLexArray[iLexer];
+    Style_GetSectionName(pLex,TRUE,wchSection,COUNTOF(wchSection));
+    LoadIniSection(wchSection,pIniSection,cchIniSection);
+    for (i = 0; pLex->Styles[i].iStyle != -1; i++) {
+      IniSectionGetString(pIniSection,pLex->Styles[i].pszName,
+        pLex->Styles[i].pszDefaultDark,
+        (bStylesDark) ? pLex->Styles[i].szValue : pLex->Styles[i].szValueAlt,
+        COUNTOF(pLex->Styles[i].szValue));
     }
   }
   LocalFree(pIniSection);
@@ -1153,21 +1500,33 @@ void Style_Save()
 
   SaveIniSection(L"Styles",pIniSection);
 
-  if (!fStylesModified) {
-    LocalFree(pIniSection);
-    return;
+  // Each set is written only once it was changed
+  if (fStylesModified) {
+    ZeroMemory(pIniSection,cchIniSection);
+    for (iLexer = 0; iLexer < NUMLEXERS; iLexer++) {
+      IniSectionSetString(pIniSection,L"FileNameExtensions",pLexArray[iLexer]->szExtensions);
+      i = 0;
+      while (pLexArray[iLexer]->Styles[i].iStyle != -1) {
+        IniSectionSetString(pIniSection,pLexArray[iLexer]->Styles[i].pszName,
+          (bStylesDark) ? pLexArray[iLexer]->Styles[i].szValueAlt : pLexArray[iLexer]->Styles[i].szValue);
+        i++;
+      }
+      SaveIniSection(pLexArray[iLexer]->pszName,pIniSection);
+      ZeroMemory(pIniSection,cchIniSection);
+    }
   }
 
-  ZeroMemory(pIniSection,cchIniSection);
-  for (iLexer = 0; iLexer < NUMLEXERS; iLexer++) {
-    IniSectionSetString(pIniSection,L"FileNameExtensions",pLexArray[iLexer]->szExtensions);
-    i = 0;
-    while (pLexArray[iLexer]->Styles[i].iStyle != -1) {
-      IniSectionSetString(pIniSection,pLexArray[iLexer]->Styles[i].pszName,pLexArray[iLexer]->Styles[i].szValue);
-      i++;
-    }
-    SaveIniSection(pLexArray[iLexer]->pszName,pIniSection);
+  if (fDarkStylesModified) {
     ZeroMemory(pIniSection,cchIniSection);
+    for (iLexer = 0; iLexer < NUMLEXERS; iLexer++) {
+      WCHAR wchSection[128];
+      Style_GetSectionName(pLexArray[iLexer],TRUE,wchSection,COUNTOF(wchSection));
+      for (i = 0; pLexArray[iLexer]->Styles[i].iStyle != -1; i++)
+        IniSectionSetString(pIniSection,pLexArray[iLexer]->Styles[i].pszName,
+          (bStylesDark) ? pLexArray[iLexer]->Styles[i].szValue : pLexArray[iLexer]->Styles[i].szValueAlt);
+      SaveIniSection(wchSection,pIniSection);
+      ZeroMemory(pIniSection,cchIniSection);
+    }
   }
   LocalFree(pIniSection);
 }
@@ -1202,16 +1561,21 @@ BOOL Style_Import(HWND hwnd)
     WCHAR *pIniSection = LocalAlloc(LPTR,sizeof(WCHAR)*32*1024);
     int   cchIniSection = (int)LocalSize(pIniSection)/sizeof(WCHAR);
 
+    // The active mode's set, from the sections of that mode
     for (iLexer = 0; iLexer < NUMLEXERS; iLexer++) {
-      if (GetPrivateProfileSection(pLexArray[iLexer]->pszName,pIniSection,cchIniSection,szFile)) {
-        if (!IniSectionGetString(pIniSection,L"FileNameExtensions",pLexArray[iLexer]->pszDefExt,
+      WCHAR wchSection[128];
+      Style_GetSectionName(pLexArray[iLexer],bStylesDark,wchSection,COUNTOF(wchSection));
+      if (GetPrivateProfileSection(wchSection,pIniSection,cchIniSection,szFile)) {
+        if (bStylesDark)
+          ;  // the file name extensions are kept with the light set
+        else if (!IniSectionGetString(pIniSection,L"FileNameExtensions",pLexArray[iLexer]->pszDefExt,
               pLexArray[iLexer]->szExtensions,COUNTOF(pLexArray[iLexer]->szExtensions)))
           lstrcpyn(pLexArray[iLexer]->szExtensions,pLexArray[iLexer]->pszDefExt,
             COUNTOF(pLexArray[iLexer]->szExtensions));
         i = 0;
         while (pLexArray[iLexer]->Styles[i].iStyle != -1) {
           IniSectionGetString(pIniSection,pLexArray[iLexer]->Styles[i].pszName,
-            pLexArray[iLexer]->Styles[i].pszDefault,
+            Style_GetDefault(&pLexArray[iLexer]->Styles[i]),
             pLexArray[iLexer]->Styles[i].szValue,
             COUNTOF(pLexArray[iLexer]->Styles[i].szValue));
           i++;
@@ -1254,14 +1618,18 @@ BOOL Style_Export(HWND hwnd)
     WCHAR *pIniSection = LocalAlloc(LPTR,sizeof(WCHAR)*32*1024);
     int   cchIniSection = (int)LocalSize(pIniSection)/sizeof(WCHAR);
 
+    // The active mode's set, to the sections of that mode
     for (iLexer = 0; iLexer < NUMLEXERS; iLexer++) {
-      IniSectionSetString(pIniSection,L"FileNameExtensions",pLexArray[iLexer]->szExtensions);
+      WCHAR wchSection[128];
+      Style_GetSectionName(pLexArray[iLexer],bStylesDark,wchSection,COUNTOF(wchSection));
+      if (!bStylesDark)
+        IniSectionSetString(pIniSection,L"FileNameExtensions",pLexArray[iLexer]->szExtensions);
       i = 0;
       while (pLexArray[iLexer]->Styles[i].iStyle != -1) {
         IniSectionSetString(pIniSection,pLexArray[iLexer]->Styles[i].pszName,pLexArray[iLexer]->Styles[i].szValue);
         i++;
       }
-      if (!WritePrivateProfileSection(pLexArray[iLexer]->pszName,pIniSection,szFile))
+      if (!WritePrivateProfileSection(wchSection,pIniSection,szFile))
         dwError = GetLastError();
       ZeroMemory(pIniSection,cchIniSection);
     }
@@ -1323,7 +1691,7 @@ void Style_SetLexer(HWND hwnd,PEDITLEXER pLexNew)
   iIdx = (bUse2ndDefaultStyle) ? 12 : 0;
 
   // Font quality setup, check availability of Consolas
-  Style_SetFontQuality(hwnd,lexDefault.Styles[0+iIdx].szValue);
+  Style_SetFontQuality(hwnd,Style_Eff(&lexDefault.Styles[0+iIdx]));
   fIsConsolasAvailable = IsFontAvailable(L"Consolas");
 
   // Clear
@@ -1333,29 +1701,29 @@ void Style_SetLexer(HWND hwnd,PEDITLEXER pLexNew)
   SendMessage(hwnd,SCI_STYLERESETDEFAULT,0,0);
   SendMessage(hwnd,SCI_STYLESETCHARACTERSET,STYLE_DEFAULT,(LPARAM)DEFAULT_CHARSET);
   iBaseFontSize = 10;
-  Style_SetStyles(hwnd,lexDefault.Styles[0+iIdx].iStyle,lexDefault.Styles[0+iIdx].szValue);  // default
-  Style_StrGetSize(lexDefault.Styles[0+iIdx].szValue,&iBaseFontSize);                        // base size
+  Style_SetStyles(hwnd,lexDefault.Styles[0+iIdx].iStyle,Style_Eff(&lexDefault.Styles[0+iIdx]));  // default
+  Style_StrGetSize(Style_Eff(&lexDefault.Styles[0+iIdx]),&iBaseFontSize);                        // base size
 
   // Auto-select codepage according to charset
   //Style_SetACPfromCharSet(hwnd);
 
-  if (!Style_StrGetColor(TRUE,lexDefault.Styles[0+iIdx].szValue,&iValue))
+  if (!Style_StrGetColor(TRUE,Style_Eff(&lexDefault.Styles[0+iIdx]),&iValue))
     SendMessage(hwnd,SCI_STYLESETFORE,STYLE_DEFAULT,(LPARAM)GetSysColor(COLOR_WINDOWTEXT));   // default text color
-  if (!Style_StrGetColor(FALSE,lexDefault.Styles[0+iIdx].szValue,&iValue))
+  if (!Style_StrGetColor(FALSE,Style_Eff(&lexDefault.Styles[0+iIdx]),&iValue))
     SendMessage(hwnd,SCI_STYLESETBACK,STYLE_DEFAULT,(LPARAM)GetSysColor(COLOR_WINDOW));       // default window color
 
   if (pLexNew->iLexer != SCLEX_NULL)
-    Style_SetStyles(hwnd,pLexNew->Styles[0].iStyle,pLexNew->Styles[0].szValue); // lexer default
+    Style_SetStyles(hwnd,pLexNew->Styles[0].iStyle,Style_Eff(&pLexNew->Styles[0])); // lexer default
   SendMessage(hwnd,SCI_STYLECLEARALL,0,0);
 
-  Style_SetStyles(hwnd,lexDefault.Styles[1+iIdx].iStyle,lexDefault.Styles[1+iIdx].szValue); // linenumber
-  Style_SetStyles(hwnd,lexDefault.Styles[2+iIdx].iStyle,lexDefault.Styles[2+iIdx].szValue); // brace light
-  Style_SetStyles(hwnd,lexDefault.Styles[3+iIdx].iStyle,lexDefault.Styles[3+iIdx].szValue); // brace bad
-  Style_SetStyles(hwnd,lexDefault.Styles[4+iIdx].iStyle,lexDefault.Styles[4+iIdx].szValue); // control char
-  Style_SetStyles(hwnd,lexDefault.Styles[5+iIdx].iStyle,lexDefault.Styles[5+iIdx].szValue); // indent guide
+  Style_SetStyles(hwnd,lexDefault.Styles[1+iIdx].iStyle,Style_Eff(&lexDefault.Styles[1+iIdx])); // linenumber
+  Style_SetStyles(hwnd,lexDefault.Styles[2+iIdx].iStyle,Style_Eff(&lexDefault.Styles[2+iIdx])); // brace light
+  Style_SetStyles(hwnd,lexDefault.Styles[3+iIdx].iStyle,Style_Eff(&lexDefault.Styles[3+iIdx])); // brace bad
+  Style_SetStyles(hwnd,lexDefault.Styles[4+iIdx].iStyle,Style_Eff(&lexDefault.Styles[4+iIdx])); // control char
+  Style_SetStyles(hwnd,lexDefault.Styles[5+iIdx].iStyle,Style_Eff(&lexDefault.Styles[5+iIdx])); // indent guide
 
   // More default values...
-  if (Style_StrGetColor(TRUE,lexDefault.Styles[6+iIdx].szValue,&rgb)) { // selection fore
+  if (Style_StrGetColor(TRUE,Style_Eff(&lexDefault.Styles[6+iIdx]),&rgb)) { // selection fore
     SendMessage(hwnd,SCI_SETSELFORE,TRUE,rgb);
     SendMessage(hwnd,SCI_SETADDITIONALSELFORE,rgb,0);
   }
@@ -1364,7 +1732,7 @@ void Style_SetLexer(HWND hwnd,PEDITLEXER pLexNew)
     SendMessage(hwnd,SCI_SETADDITIONALSELFORE,0,0);
   }
 
-  if (Style_StrGetColor(FALSE,lexDefault.Styles[6+iIdx].szValue,&iValue)) { // selection back
+  if (Style_StrGetColor(FALSE,Style_Eff(&lexDefault.Styles[6+iIdx]),&iValue)) { // selection back
     SendMessage(hwnd,SCI_SETSELBACK,TRUE,iValue);
     SendMessage(hwnd,SCI_SETADDITIONALSELBACK,iValue,0);
   }
@@ -1373,7 +1741,7 @@ void Style_SetLexer(HWND hwnd,PEDITLEXER pLexNew)
     SendMessage(hwnd,SCI_SETADDITIONALSELBACK,RGB(0xC0,0xC0,0xC0),0);
   }
 
-  if (Style_StrGetAlpha(lexDefault.Styles[6+iIdx].szValue,&iValue)) { // selection alpha
+  if (Style_StrGetAlpha(Style_Eff(&lexDefault.Styles[6+iIdx]),&iValue)) { // selection alpha
     SendMessage(hwnd,SCI_SETSELALPHA,iValue,0);
     SendMessage(hwnd,SCI_SETADDITIONALSELALPHA,iValue,0);
   }
@@ -1382,24 +1750,26 @@ void Style_SetLexer(HWND hwnd,PEDITLEXER pLexNew)
     SendMessage(hwnd,SCI_SETADDITIONALSELALPHA,SC_ALPHA_NOALPHA,0);
   }
 
-  if (StrStrI(lexDefault.Styles[6+iIdx].szValue,L"eolfilled")) // selection eolfilled
+  if (StrStrI(Style_Eff(&lexDefault.Styles[6+iIdx]),L"eolfilled")) // selection eolfilled
     SendMessage(hwnd,SCI_SETSELEOLFILLED,1,0);
   else
     SendMessage(hwnd,SCI_SETSELEOLFILLED,0,0);
 
-  if (Style_StrGetColor(TRUE,lexDefault.Styles[7+iIdx].szValue,&rgb)) // whitespace fore
+  if (Style_StrGetColor(TRUE,Style_Eff(&lexDefault.Styles[7+iIdx]),&rgb)) // whitespace fore
     SendMessage(hwnd,SCI_SETWHITESPACEFORE,TRUE,rgb);
   else
     SendMessage(hwnd,SCI_SETWHITESPACEFORE,0,0);
 
-  if (Style_StrGetColor(FALSE,lexDefault.Styles[7+iIdx].szValue,&rgb)) // whitespace back
+  if (Style_StrGetColor(FALSE,Style_Eff(&lexDefault.Styles[7+iIdx]),&rgb)) // whitespace back
     SendMessage(hwnd,SCI_SETWHITESPACEBACK,TRUE,rgb);
   else
     SendMessage(hwnd,SCI_SETWHITESPACEBACK,0,0);    // use a default value...
 
   // whitespace dot size
   iValue = 1;
-  if (Style_StrGetSize(lexDefault.Styles[7+iIdx].szValue,&iValue)) {
+  if (Style_StrGetSize(Style_Eff(&lexDefault.Styles[7+iIdx]),&iValue) && bStylesDark)
+    iValue = max(min(iValue,5),0);
+  else if (Style_StrGetSize(lexDefault.Styles[7+iIdx].szValue,&iValue)) {
 
     WCHAR tch[32];
     WCHAR wchStyle[COUNTOF(lexDefault.Styles[0].szValue)];
@@ -1428,12 +1798,12 @@ void Style_SetLexer(HWND hwnd,PEDITLEXER pLexNew)
 
   if (bHiliteCurrentLine) {
 
-    if (Style_StrGetColor(FALSE,lexDefault.Styles[8+iIdx].szValue,&rgb)) // caret line back
+    if (Style_StrGetColor(FALSE,Style_Eff(&lexDefault.Styles[8+iIdx]),&rgb)) // caret line back
     {
       SendMessage(hwnd,SCI_SETCARETLINEVISIBLE,TRUE,0);
       SendMessage(hwnd,SCI_SETCARETLINEBACK,rgb,0);
 
-      if (Style_StrGetAlpha(lexDefault.Styles[8+iIdx].szValue,&iValue))
+      if (Style_StrGetAlpha(Style_Eff(&lexDefault.Styles[8+iIdx]),&iValue))
         SendMessage(hwnd,SCI_SETCARETLINEBACKALPHA,iValue,0);
       else
         SendMessage(hwnd,SCI_SETCARETLINEBACKALPHA,SC_ALPHA_NOALPHA,0);
@@ -1445,14 +1815,14 @@ void Style_SetLexer(HWND hwnd,PEDITLEXER pLexNew)
     SendMessage(hwnd,SCI_SETCARETLINEVISIBLE,FALSE,0);
 
   // caret style and width
-  if (StrStr(lexDefault.Styles[9+iIdx].szValue,L"block")) {
+  if (StrStr(Style_Eff(&lexDefault.Styles[9+iIdx]),L"block")) {
     SendMessage(hwnd,SCI_SETCARETSTYLE,CARETSTYLE_BLOCK,0);
     lstrcpy(wchCaretStyle,L"block");
   }
   else {
     WCHAR wch[32];
     iValue = 1;
-    if (Style_StrGetSize(lexDefault.Styles[9+iIdx].szValue,&iValue)) {
+    if (Style_StrGetSize(Style_Eff(&lexDefault.Styles[9+iIdx]),&iValue)) {
       iValue = max(min(iValue,3),1);
       wsprintf(wch,L"size:%i",iValue);
       lstrcat(wchCaretStyle,wch);
@@ -1460,7 +1830,7 @@ void Style_SetLexer(HWND hwnd,PEDITLEXER pLexNew)
     SendMessage(hwnd,SCI_SETCARETSTYLE,CARETSTYLE_LINE,0);
     SendMessage(hwnd,SCI_SETCARETWIDTH,iValue,0);
   }
-  if (StrStr(lexDefault.Styles[9+iIdx].szValue,L"noblink")) {
+  if (StrStr(Style_Eff(&lexDefault.Styles[9+iIdx]),L"noblink")) {
     SendMessage(hwnd,SCI_SETCARETPERIOD,(WPARAM)0,0);
     if (lstrlen(wchCaretStyle))
       lstrcat(wchCaretStyle,L"; ");
@@ -1470,7 +1840,7 @@ void Style_SetLexer(HWND hwnd,PEDITLEXER pLexNew)
     SendMessage(hwnd,SCI_SETCARETPERIOD,(WPARAM)GetCaretBlinkTime(),0);
 
   // caret fore
-  if (!Style_StrGetColor(TRUE,lexDefault.Styles[9+iIdx].szValue,&rgb))
+  if (!Style_StrGetColor(TRUE,Style_Eff(&lexDefault.Styles[9+iIdx]),&rgb))
     rgb = GetSysColor(COLOR_WINDOWTEXT);
   else {
     WCHAR wch[32];
@@ -1486,27 +1856,29 @@ void Style_SetLexer(HWND hwnd,PEDITLEXER pLexNew)
     rgb = (int)SendMessage(hwnd,SCI_STYLEGETFORE,0,0);
   SendMessage(hwnd,SCI_SETCARETFORE,rgb,0);
   SendMessage(hwnd,SCI_SETADDITIONALCARETFORE,rgb,0);
-  lstrcpy(lexDefault.Styles[9+iIdx].szValue,wchCaretStyle);
+  if (!bStylesDark)  // the dark value keeps only its own attributes
+    lstrcpy(lexDefault.Styles[9+iIdx].szValue,wchCaretStyle);
 
   if (SendMessage(hwnd,SCI_GETEDGEMODE,0,0) == EDGE_LINE) {
-    if (Style_StrGetColor(TRUE,lexDefault.Styles[10+iIdx].szValue,&rgb)) // edge fore
+    if (Style_StrGetColor(TRUE,Style_Eff(&lexDefault.Styles[10+iIdx]),&rgb)) // edge fore
       SendMessage(hwnd,SCI_SETEDGECOLOUR,rgb,0);
     else
       SendMessage(hwnd,SCI_SETEDGECOLOUR,GetSysColor(COLOR_3DLIGHT),0);
   }
   else {
-    if (Style_StrGetColor(FALSE,lexDefault.Styles[10+iIdx].szValue,&rgb)) // edge back
+    if (Style_StrGetColor(FALSE,Style_Eff(&lexDefault.Styles[10+iIdx]),&rgb)) // edge back
       SendMessage(hwnd,SCI_SETEDGECOLOUR,rgb,0);
     else
       SendMessage(hwnd,SCI_SETEDGECOLOUR,GetSysColor(COLOR_3DLIGHT),0);
   }
 
   // Extra Line Spacing
-  if (Style_StrGetSize(lexDefault.Styles[11+iIdx].szValue,&iValue)) {
+  if (Style_StrGetSize(Style_Eff(&lexDefault.Styles[11+iIdx]),&iValue)) {
     int iAscent = 0;
     int iDescent = 0;
     iValue = min(max(iValue,0),64);
-    wsprintf(lexDefault.Styles[11+iIdx].szValue,L"size:%i",iValue);
+    if (!bStylesDark)
+      wsprintf(lexDefault.Styles[11+iIdx].szValue,L"size:%i",iValue);
     if (iValue % 2) {
       iAscent++;
       iValue--;
@@ -1532,46 +1904,46 @@ void Style_SetLexer(HWND hwnd,PEDITLEXER pLexNew)
     while (pLexNew->Styles[i].iStyle != -1) {
 
       for (j = 0; j < 4 && (pLexNew->Styles[i].iStyle8[j] != 0 || j == 0); ++j)
-        Style_SetStyles(hwnd,pLexNew->Styles[i].iStyle8[j],pLexNew->Styles[i].szValue);
+        Style_SetStyles(hwnd,pLexNew->Styles[i].iStyle8[j],Style_Eff(&pLexNew->Styles[i]));
 
       if (pLexNew->iLexer == SCLEX_HTML && pLexNew->Styles[i].iStyle8[0] == SCE_HPHP_DEFAULT) {
         int iRelated[] = { SCE_HPHP_COMMENT, SCE_HPHP_COMMENTLINE, SCE_HPHP_WORD, SCE_HPHP_HSTRING, SCE_HPHP_SIMPLESTRING, SCE_HPHP_NUMBER,
                            SCE_HPHP_OPERATOR, SCE_HPHP_VARIABLE, SCE_HPHP_HSTRING_VARIABLE, SCE_HPHP_COMPLEX_VARIABLE };
         for (j = 0; j < COUNTOF(iRelated); j++)
-          Style_SetStyles(hwnd,iRelated[j],pLexNew->Styles[i].szValue);
+          Style_SetStyles(hwnd,iRelated[j],Style_Eff(&pLexNew->Styles[i]));
       }
 
       if (pLexNew->iLexer == SCLEX_HTML && pLexNew->Styles[i].iStyle8[0] == SCE_HJ_DEFAULT) {
         int iRelated[] = { SCE_HJ_COMMENT, SCE_HJ_COMMENTLINE, SCE_HJ_COMMENTDOC, SCE_HJ_KEYWORD, SCE_HJ_WORD, SCE_HJ_DOUBLESTRING,
                            SCE_HJ_SINGLESTRING, SCE_HJ_STRINGEOL, SCE_HJ_REGEX, SCE_HJ_NUMBER, SCE_HJ_SYMBOLS };
         for (j = 0; j < COUNTOF(iRelated); j++)
-          Style_SetStyles(hwnd,iRelated[j],pLexNew->Styles[i].szValue);
+          Style_SetStyles(hwnd,iRelated[j],Style_Eff(&pLexNew->Styles[i]));
       }
 
       if (pLexNew->iLexer == SCLEX_HTML && pLexNew->Styles[i].iStyle8[0] == SCE_HJA_DEFAULT) {
         int iRelated[] = { SCE_HJA_COMMENT, SCE_HJA_COMMENTLINE, SCE_HJA_COMMENTDOC, SCE_HJA_KEYWORD, SCE_HJA_WORD, SCE_HJA_DOUBLESTRING,
                            SCE_HJA_SINGLESTRING, SCE_HJA_STRINGEOL, SCE_HJA_REGEX, SCE_HJA_NUMBER, SCE_HJA_SYMBOLS };
         for (j = 0; j < COUNTOF(iRelated); j++)
-          Style_SetStyles(hwnd,iRelated[j],pLexNew->Styles[i].szValue);
+          Style_SetStyles(hwnd,iRelated[j],Style_Eff(&pLexNew->Styles[i]));
       }
 
       if (pLexNew->iLexer == SCLEX_HTML && pLexNew->Styles[i].iStyle8[0] == SCE_HB_DEFAULT) {
         int iRelated[] = { SCE_HB_COMMENTLINE, SCE_HB_WORD, SCE_HB_IDENTIFIER, SCE_HB_STRING, SCE_HB_STRINGEOL, SCE_HB_NUMBER };
         for (j = 0; j < COUNTOF(iRelated); j++)
-          Style_SetStyles(hwnd,iRelated[j],pLexNew->Styles[i].szValue);
+          Style_SetStyles(hwnd,iRelated[j],Style_Eff(&pLexNew->Styles[i]));
       }
 
       if (pLexNew->iLexer == SCLEX_HTML && pLexNew->Styles[i].iStyle8[0] == SCE_HBA_DEFAULT) {
         int iRelated[] = { SCE_HBA_COMMENTLINE, SCE_HBA_WORD, SCE_HBA_IDENTIFIER, SCE_HBA_STRING, SCE_HBA_STRINGEOL, SCE_HBA_NUMBER };
         for (j = 0; j < COUNTOF(iRelated); j++)
-          Style_SetStyles(hwnd,iRelated[j],pLexNew->Styles[i].szValue);
+          Style_SetStyles(hwnd,iRelated[j],Style_Eff(&pLexNew->Styles[i]));
       }
 
       if ((pLexNew->iLexer == SCLEX_HTML || pLexNew->iLexer == SCLEX_XML) && pLexNew->Styles[i].iStyle8[0] == SCE_H_SGML_DEFAULT) {
         int iRelated[] = { SCE_H_SGML_COMMAND, SCE_H_SGML_1ST_PARAM, SCE_H_SGML_DOUBLESTRING, SCE_H_SGML_SIMPLESTRING, SCE_H_SGML_ERROR,
                            SCE_H_SGML_SPECIAL, SCE_H_SGML_ENTITY, SCE_H_SGML_COMMENT, SCE_H_SGML_1ST_PARAM_COMMENT, SCE_H_SGML_BLOCK_DEFAULT };
         for (j = 0; j < COUNTOF(iRelated); j++)
-          Style_SetStyles(hwnd,iRelated[j],pLexNew->Styles[i].szValue);
+          Style_SetStyles(hwnd,iRelated[j],Style_Eff(&pLexNew->Styles[i]));
       }
 
       if ((pLexNew->iLexer == SCLEX_HTML || pLexNew->iLexer == SCLEX_XML) && pLexNew->Styles[i].iStyle8[0] == SCE_H_CDATA) {
@@ -1582,7 +1954,7 @@ void Style_SetLexer(HWND hwnd,PEDITLEXER pLexNew)
                            SCE_HPA_TRIPLE, SCE_HPA_TRIPLEDOUBLE, SCE_HPA_CLASSNAME, SCE_HPA_DEFNAME, SCE_HPA_OPERATOR,
                            SCE_HPA_IDENTIFIER };
         for (j = 0; j < COUNTOF(iRelated); j++)
-          Style_SetStyles(hwnd,iRelated[j],pLexNew->Styles[i].szValue);
+          Style_SetStyles(hwnd,iRelated[j],Style_Eff(&pLexNew->Styles[i]));
       }
 
       if (pLexNew->iLexer == SCLEX_XML && pLexNew->Styles[i].iStyle8[0] == SCE_H_CDATA) {
@@ -1604,19 +1976,19 @@ void Style_SetLexer(HWND hwnd,PEDITLEXER pLexNew)
                            SCE_HPA_STRING, SCE_HPA_CHARACTER, SCE_HPA_WORD, SCE_HPA_TRIPLE, SCE_HPA_TRIPLEDOUBLE,
                            SCE_HPA_CLASSNAME, SCE_HPA_DEFNAME, SCE_HPA_OPERATOR, SCE_HPA_IDENTIFIER };
         for (j = 0; j < COUNTOF(iRelated); j++)
-          Style_SetStyles(hwnd,iRelated[j],pLexNew->Styles[i].szValue);
+          Style_SetStyles(hwnd,iRelated[j],Style_Eff(&pLexNew->Styles[i]));
       }
 
       if (pLexNew->iLexer == SCLEX_CPP && pLexNew->Styles[i].iStyle8[0] == SCE_C_COMMENT) {
         int iRelated[] = { SCE_C_COMMENTLINE, SCE_C_COMMENTDOC, SCE_C_COMMENTLINEDOC, SCE_C_COMMENTDOCKEYWORD, SCE_C_COMMENTDOCKEYWORDERROR };
         for (j = 0; j < COUNTOF(iRelated); j++)
-          Style_SetStyles(hwnd,iRelated[j],pLexNew->Styles[i].szValue);
+          Style_SetStyles(hwnd,iRelated[j],Style_Eff(&pLexNew->Styles[i]));
       }
 
       if (pLexNew -> iLexer == SCLEX_SQL && pLexNew->Styles[i].iStyle8[0] == SCE_SQL_COMMENT) {
         int iRelated[] = { SCE_SQL_COMMENTLINE, SCE_SQL_COMMENTDOC, SCE_SQL_COMMENTLINEDOC, SCE_SQL_COMMENTDOCKEYWORD, SCE_SQL_COMMENTDOCKEYWORDERROR };
         for (j = 0; j < COUNTOF(iRelated); j++)
-          Style_SetStyles(hwnd,iRelated[j],pLexNew->Styles[i].szValue);
+          Style_SetStyles(hwnd,iRelated[j],Style_Eff(&pLexNew->Styles[i]));
       }
       i++;
     }
@@ -1641,13 +2013,13 @@ void Style_SetLongLineColors(HWND hwnd)
   int iIdx = (bUse2ndDefaultStyle) ? 12 : 0;
 
   if (SendMessage(hwnd,SCI_GETEDGEMODE,0,0) == EDGE_LINE) {
-    if (Style_StrGetColor(TRUE,lexDefault.Styles[10+iIdx].szValue,&rgb)) // edge fore
+    if (Style_StrGetColor(TRUE,Style_Eff(&lexDefault.Styles[10+iIdx]),&rgb)) // edge fore
       SendMessage(hwnd,SCI_SETEDGECOLOUR,rgb,0);
     else
       SendMessage(hwnd,SCI_SETEDGECOLOUR,GetSysColor(COLOR_3DLIGHT),0);
   }
   else {
-    if (Style_StrGetColor(FALSE,lexDefault.Styles[10+iIdx].szValue,&rgb)) // edge back
+    if (Style_StrGetColor(FALSE,Style_Eff(&lexDefault.Styles[10+iIdx]),&rgb)) // edge back
       SendMessage(hwnd,SCI_SETEDGECOLOUR,rgb,0);
     else
       SendMessage(hwnd,SCI_SETEDGECOLOUR,GetSysColor(COLOR_3DLIGHT),0);
@@ -1668,12 +2040,12 @@ void Style_SetCurrentLineBackground(HWND hwnd)
 
   if (bHiliteCurrentLine) {
 
-    if (Style_StrGetColor(FALSE,lexDefault.Styles[8+iIdx].szValue,&rgb)) // caret line back
+    if (Style_StrGetColor(FALSE,Style_Eff(&lexDefault.Styles[8+iIdx]),&rgb)) // caret line back
     {
       SendMessage(hwnd,SCI_SETCARETLINEVISIBLE,TRUE,0);
       SendMessage(hwnd,SCI_SETCARETLINEBACK,rgb,0);
 
-      if (Style_StrGetAlpha(lexDefault.Styles[8+iIdx].szValue,&iValue))
+      if (Style_StrGetAlpha(Style_Eff(&lexDefault.Styles[8+iIdx]),&iValue))
         SendMessage(hwnd,SCI_SETCARETLINEBACKALPHA,iValue,0);
       else
         SendMessage(hwnd,SCI_SETCARETLINEBACKALPHA,SC_ALPHA_NOALPHA,0);
@@ -1951,11 +2323,27 @@ void Style_ToggleUse2ndDefault(HWND hwnd)
 void Style_SetDefaultFont(HWND hwnd)
 {
   int iIdx = (bUse2ndDefaultStyle) ? 12 : 0;
-  if (Style_SelectFont(hwnd,
-        lexDefault.Styles[0+iIdx].szValue,
-        COUNTOF(lexDefault.Styles[0].szValue),
+  PEDITSTYLE pStyle = &lexDefault.Styles[0+iIdx];
+
+  // In dark mode the font belongs to the light value, unless the dark value
+  // has a font of its own
+  if (bStylesDark && !Style_HasNonColorTokens(pStyle->szValue)) {
+    WCHAR wch[COUNTOF(pStyle->szValue)];
+    lstrcpyn(wch,Style_Eff(pStyle),COUNTOF(wch));
+    if (Style_SelectFont(hwnd,wch,COUNTOF(wch),TRUE)) {
+      WCHAR wchLight[COUNTOF(pStyle->szValue)] = L"";
+      Style_AppendTokens(wchLight,COUNTOF(wchLight),wch,FALSE);
+      Style_AppendTokens(wchLight,COUNTOF(wchLight),pStyle->szValueAlt,TRUE);
+      lstrcpyn(pStyle->szValueAlt,wchLight,COUNTOF(pStyle->szValueAlt));
+      fStylesModified = TRUE;
+      Style_SetLexer(hwnd,pCurDoc->pLexCurrent);
+    }
+  }
+  else if (Style_SelectFont(hwnd,
+        pStyle->szValue,
+        COUNTOF(pStyle->szValue),
         TRUE)) {
-    fStylesModified = TRUE;
+    Style_SetModified();
     Style_SetLexer(hwnd,pCurDoc->pLexCurrent);
   }
 }
@@ -3073,7 +3461,7 @@ INT_PTR CALLBACK Style_ConfigDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lP
         case IDC_STYLEDEFAULT:
           if (pCurrentStyle)
           {
-            lstrcpy(pCurrentStyle->szValue,pCurrentStyle->pszDefault);
+            lstrcpy(pCurrentStyle->szValue,Style_GetDefault(pCurrentStyle));
             SetDlgItemText(hwnd,IDC_STYLEEDIT,pCurrentStyle->szValue);
             //CheckDlgButton(hwnd,IDC_STYLEBOLD,(Style_StrGetAttribute(pCurrentStyle->szValue,L"bold") ? BST_CHECKED : BST_UNCHECKED));
             //CheckDlgButton(hwnd,IDC_STYLEITALIC,(Style_StrGetAttribute(pCurrentStyle->szValue,L"italic") ? BST_CHECKED : BST_UNCHECKED));
@@ -3268,7 +3656,15 @@ void Style_ConfigDlg(HWND hwnd)
   }
 
   else {
-    fStylesModified = TRUE;
+    Style_SetModified();
+    // The file name extensions are saved with the light set
+    c = 0;
+    for (iLexer = 0; iLexer < NUMLEXERS; iLexer++) {
+      if (lstrcmp(pLexArray[iLexer]->szExtensions,StyleBackup[c]) != 0)
+        fStylesModified = TRUE;
+      for (i = 0, c++; pLexArray[iLexer]->Styles[i].iStyle != -1; i++)
+        c++;
+    }
     if (lstrlen(szIniFile) == 0 && !fWarnedNoIniFile) {
       MsgBox(MBINFO,IDS_SETTINGSNOTSAVED);
       fWarnedNoIniFile = TRUE;

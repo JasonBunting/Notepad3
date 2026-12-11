@@ -24,6 +24,7 @@
 #include "document.h"
 #include "tabs.h"
 #include "helpers.h"
+#include "DarkMode.h"
 #include "resource.h"
 
 
@@ -430,14 +431,14 @@ void TabBar_DrawItem(LPDRAWITEMSTRUCT pdis)
 
   // Background, with a line above the active tab and one between the others
   rc = pdis->rcItem;
-  FillRect(pdis->hDC,&rc,GetSysColorBrush(bSelected ? COLOR_WINDOW : COLOR_BTNFACE));
+  FillRect(pdis->hDC,&rc,DarkMode_GetSysColorBrush(bSelected ? COLOR_WINDOW : COLOR_BTNFACE));
   if (bSelected) {
     rc.bottom = rc.top + max(cxClose/6,2);
-    FillRect(pdis->hDC,&rc,GetSysColorBrush(COLOR_HIGHLIGHT));
+    FillRect(pdis->hDC,&rc,DarkMode_GetSysColorBrush(COLOR_HIGHLIGHT));
   }
   else {
     rc.left = rc.right - 1;
-    FillRect(pdis->hDC,&rc,GetSysColorBrush(COLOR_BTNSHADOW));
+    FillRect(pdis->hDC,&rc,DarkMode_GetSysColorBrush(COLOR_BTNSHADOW));
   }
 
   // Label, in red if the file was changed by another program
@@ -446,18 +447,18 @@ void TabBar_DrawItem(LPDRAWITEMSTRUCT pdis)
   rc.left += cxPad;
   rc.right = rcClose.left;
   SetBkMode(pdis->hDC,TRANSPARENT);
-  SetTextColor(pdis->hDC,pDoc->bChangePending ? RGB(192,0,0) : GetSysColor(iColorText));
+  SetTextColor(pdis->hDC,pDoc->bChangePending ? RGB(192,0,0) : DarkMode_GetSysColor(iColorText));
   hFontOld = SelectObject(pdis->hDC,(HFONT)SendMessage(hwndTabBar,WM_GETFONT,0,0));
   DrawText(pdis->hDC,tchLabel,-1,&rc,DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX|DT_END_ELLIPSIS);
   SelectObject(pdis->hDC,hFontOld);
 
   // Close button
   if (iTabHot == (int)pdis->itemID) {
-    FillRect(pdis->hDC,&rcClose,GetSysColorBrush(COLOR_HIGHLIGHT));
+    FillRect(pdis->hDC,&rcClose,DarkMode_GetSysColorBrush(COLOR_HIGHLIGHT));
     iColorText = COLOR_HIGHLIGHTTEXT;
   }
   d = cxClose/3;
-  hPen = CreatePen(PS_SOLID,max(cxClose/12,1),GetSysColor(iColorText));
+  hPen = CreatePen(PS_SOLID,max(cxClose/12,1),DarkMode_GetSysColor(iColorText));
   hPenOld = SelectObject(pdis->hDC,hPen);
   MoveToEx(pdis->hDC,rcClose.left+d,rcClose.top+d,NULL);
   LineTo(pdis->hDC,rcClose.right-d,rcClose.bottom-d);
@@ -486,6 +487,42 @@ BOOL TabBar_NeedText(LPNMHDR pnmh)
       lstrlen(pDoc->szCurFile) ? pDoc->szCurFile : tchUntitled;
   }
   return(TRUE);
+}
+
+
+//=============================================================================
+//
+//  TabBar_PaintDark() - In dark mode the strip is drawn here, the items
+//                       as they are for WM_DRAWITEM
+//
+static void TabBar_PaintDark(HWND hwnd)
+{
+  PAINTSTRUCT ps;
+  RECT rc;
+  int i, cItems = TabCtrl_GetItemCount(hwnd);
+  int iSel = TabCtrl_GetCurSel(hwnd);
+  HDC hdc = BeginPaint(hwnd,&ps);
+
+  GetClientRect(hwnd,&rc);
+  FillRect(hdc,&rc,DarkMode_GetSysColorBrush(COLOR_BTNFACE));
+
+  for (i = 0; i < cItems; i++) {
+    DRAWITEMSTRUCT dis;
+    RECT rcItem, rcDummy;
+    if (!TabCtrl_GetItemRect(hwnd,i,&rcItem) || !IntersectRect(&rcDummy,&rcItem,&ps.rcPaint))
+      continue;
+    ZeroMemory(&dis,sizeof(dis));
+    dis.CtlType = ODT_TAB;
+    dis.CtlID = IDC_TABBAR;
+    dis.itemID = i;
+    dis.itemAction = ODA_DRAWENTIRE;
+    dis.itemState = (i == iSel) ? ODS_SELECTED : 0;
+    dis.hwndItem = hwnd;
+    dis.hDC = hdc;
+    dis.rcItem = rcItem;
+    TabBar_DrawItem(&dis);
+  }
+  EndPaint(hwnd,&ps);
 }
 
 
@@ -544,6 +581,18 @@ static LRESULT CALLBACK TabBar_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM 
 
     case WM_SETTINGCHANGE:
       TabBar_InitMetrics();
+      break;
+
+    case WM_ERASEBKGND:
+      if (DarkMode_IsActive())
+        return(1);
+      break;
+
+    case WM_PAINT:
+      if (DarkMode_IsActive() && !wParam) {
+        TabBar_PaintDark(hwnd);
+        return(0);
+      }
       break;
 
     case WM_NCDESTROY:
