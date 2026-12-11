@@ -5172,7 +5172,8 @@ INT_PTR CALLBACK EditFindReplaceDlgProcW(HWND hwnd,UINT umsg,WPARAM wParam,LPARA
             case IDACC_SELTOPREV:
               if (!bIsFindDlg)
                 bReplaceInitialized = TRUE;
-              EditFindPrev(lpefr->hwnd,lpefr,LOWORD(wParam)==IDACC_SELTOPREV||HIBYTE(GetKeyState(VK_SHIFT)));
+              // Shift is part of the Shift+F3 hotkey (lParam 1), there it doesn't extend the selection
+              EditFindPrev(lpefr->hwnd,lpefr,LOWORD(wParam)==IDACC_SELTOPREV||(lParam != 1 && HIBYTE(GetKeyState(VK_SHIFT))));
               break;
 
             case IDC_FINDALL:
@@ -5227,7 +5228,7 @@ INT_PTR CALLBACK EditFindReplaceDlgProcW(HWND hwnd,UINT umsg,WPARAM wParam,LPARA
           break;
 
         case IDACC_FINDPREV:
-          PostMessage(hwnd,WM_COMMAND,MAKELONG(IDC_FINDPREV,1),0);
+          PostMessage(hwnd,WM_COMMAND,MAKELONG(IDC_FINDPREV,1),1);
           break;
 
         case IDACC_REPLACENEXT:
