@@ -75,6 +75,17 @@ Dark Mode
   colours.
 
 
+Markdown Preview
+
+  View > Markdown Preview shows a Markdown tab rendered: Source Only
+  (the default), Side by Side (drag the divider to change the split)
+  or Rendered Only. Ctrl+Shift+F12 moves to the next mode. Each tab has
+  its own mode, kept across restarts. Ctrl+mouse wheel over the preview
+  changes its text size. A file named Notepad3.css next to the ini-file
+  is applied after the built-in stylesheet. Images are shown from local
+  files only; scripts never run.
+
+
 Settings File
 
   If no ini-file is found, it's created at the first start: next to
@@ -798,6 +809,7 @@ Keyboard Shortcuts for Notepad3
     Ctrl+Shift+0          Show wrap symbols.
     Ctrl+Shift+V          Toggle visual brace matching.
     Ctrl+Shift+I          Highlight current line.
+    Ctrl+Shift+F12        Next Markdown preview mode.
 
   Zoom
 

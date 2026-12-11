@@ -25,6 +25,15 @@
     <Filter Include="Scintilla\src">
       <UniqueIdentifier>{b5bde628-d527-4135-8cf1-11e1ded8febf}</UniqueIdentifier>
     </Filter>
+    <Filter Include="md4c">
+      <UniqueIdentifier>{08786026-2b31-4698-bf28-77ee97a44fe2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="litehtml">
+      <UniqueIdentifier>{673c7899-3439-4c08-8cea-9b3c01a94097}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="litehtml\gumbo">
+      <UniqueIdentifier>{0214c44f-fdbe-4565-aac3-654ff114598c}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Scintilla\win32">
       <UniqueIdentifier>{622c867b-d8d5-40bb-aea5-3c03c5662e17}</UniqueIdentifier>
     </Filter>
@@ -59,6 +68,228 @@
     </ClCompile>
     <ClCompile Include="src\FindAll.c">
       <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Preview.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="md4c\entity.c">
+      <Filter>md4c</Filter>
+    </ClCompile>
+    <ClCompile Include="md4c\md4c-html.c">
+      <Filter>md4c</Filter>
+    </ClCompile>
+    <ClCompile Include="md4c\md4c.c">
+      <Filter>md4c</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\background.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\codepoint.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\css_borders.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\css_length.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\css_parser.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\css_properties.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\css_selector.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\css_tokenizer.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\document.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\document_container.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_anchor.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_base.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_before_after.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_body.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_break.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_cdata.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_comment.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_div.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_font.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_image.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_link.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_para.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_script.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_space.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_style.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_table.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_td.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_text.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_title.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_tr.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\element.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\encodings.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\flex_item.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\flex_line.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\formatting_context.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gradient.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\html.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\html_microsyntaxes.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\html_tag.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\iterators.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\line_box.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\media_query.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\num_cvt.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\render_block.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\render_block_context.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\render_flex.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\render_image.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\render_inline_context.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\render_item.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\render_table.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\string_id.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\strtod.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\style.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\stylesheet.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\table.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\url.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\url_path.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\utf8_strings.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\web_color.cpp">
+      <Filter>litehtml</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\attribute.c">
+      <Filter>litehtml\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\char_ref.c">
+      <Filter>litehtml\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\error.c">
+      <Filter>litehtml\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\parser.c">
+      <Filter>litehtml\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\string_buffer.c">
+      <Filter>litehtml\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\string_piece.c">
+      <Filter>litehtml\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\tag.c">
+      <Filter>litehtml\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\tokenizer.c">
+      <Filter>litehtml\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\utf8.c">
+      <Filter>litehtml\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\util.c">
+      <Filter>litehtml\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\vector.c">
+      <Filter>litehtml\gumbo</Filter>
     </ClCompile>
     <ClCompile Include="src\DarkMode.c">
       <Filter>Source Files</Filter>
@@ -207,6 +438,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\Dlapi.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Preview.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\Document.h">

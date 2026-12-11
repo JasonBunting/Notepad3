@@ -39,6 +39,7 @@
 #include "dialogs.h"
 #include "helpers.h"
 #include "DarkMode.h"
+#include "Preview.h"
 #include "resource.h"
 
 
@@ -470,6 +471,8 @@ int WINAPI WinMain(HINSTANCE hInstance,HINSTANCE hPrevInst,LPSTR lpCmdLine,int n
     if (IsWindow(hDlgFindReplace) && (msg.hwnd == hDlgFindReplace || IsChild(hDlgFindReplace,msg.hwnd)))
       if (TranslateAccelerator(hDlgFindReplace,hAccFindReplace,&msg) || IsDialogMessage(hDlgFindReplace,&msg))
         continue;
+
+    Preview_PreTranslate(&msg);
 
     if (!TranslateAccelerator(hwnd,hAccMain,&msg)) {
       TranslateMessage(&msg);
@@ -1076,7 +1079,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
 
     case WM_SETFOCUS:
-      SetFocus(hwndEdit);
+      SetFocus(Preview_GetFocusWindow());
 
       UpdateToolbar();
       UpdateStatusbar();
@@ -1553,6 +1556,10 @@ LRESULT MsgCreate(HWND hwnd,WPARAM wParam,LPARAM lParam)
   if (!FindAll_Create(hwnd,hInstance))
     return(-1);
 
+  // Markdown preview, hidden in Source Only
+  if (!Preview_Create(hwnd,hInstance))
+    return(-1);
+
   hwndEditFrame = CreateWindowEx(
                     WS_EX_CLIENTEDGE,
                     WC_LISTVIEW,
@@ -1984,6 +1991,9 @@ void MsgSize(HWND hwnd,WPARAM wParam,LPARAM lParam)
   SetRect(&rcEdit,x+cxEditFrame,y+cyEditFrame,
           x+cx-cxEditFrame,y+cy-cyEditFrame);
 
+  // The Markdown preview takes its part of the editor area
+  Preview_Layout(&rcEdit);
+
   hdwp = BeginDeferWindowPos(2);
 
   DeferWindowPos(hdwp,hwndEditFrame,NULL,x,y,cx,cy,
@@ -2283,6 +2293,7 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
   CheckMenuRadioItem(hmenu,IDM_VIEW_TBICONS_AUTO,IDM_VIEW_TBICONS_XLARGE,i,MF_BYCOMMAND);
   CheckMenuRadioItem(hmenu,IDM_VIEW_COLORMODE_LIGHT,IDM_VIEW_COLORMODE_SYSTEM,
     IDM_VIEW_COLORMODE_LIGHT + iColorMode,MF_BYCOMMAND);
+  Preview_InitMenu(hmenu);
 
   i = (int)SendMessage(hwndEdit,SCI_GETLEXER,0,0);
   //EnableCmd(hmenu,IDM_VIEW_AUTOCLOSETAGS,(i == SCLEX_HTML || i == SCLEX_XML));
@@ -3917,6 +3928,18 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
       break;
 
 
+    case IDM_VIEW_PREVIEW_SOURCE:
+    case IDM_VIEW_PREVIEW_SPLIT:
+    case IDM_VIEW_PREVIEW_RENDERED:
+      Preview_SetMode(LOWORD(wParam) - IDM_VIEW_PREVIEW_SOURCE);
+      break;
+
+
+    case IDM_VIEW_PREVIEW_CYCLE:
+      Preview_CycleMode();
+      break;
+
+
     case IDM_VIEW_STATUSBAR:
       if (bShowStatusbar) {
         bShowStatusbar = 0;
@@ -4932,8 +4955,11 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
           TabBar_Update(pDoc);
           Session_Changed();
         }
-        else if (pnmh->code == SCN_MODIFIED)
+        else if (pnmh->code == SCN_MODIFIED) {
           Session_DocEdited(pDoc);
+          if (scn->modificationType & (SC_MOD_INSERTTEXT|SC_MOD_DELETETEXT))
+            Preview_TextChanged(pDoc);
+        }
         break;
       }
 
@@ -5141,6 +5167,8 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
           Doc_TrackEOLs(pCurDoc,scn);
           UpdateLineNumberWidth();
           Session_DocEdited(pCurDoc);
+          if (scn->modificationType & (SC_MOD_INSERTTEXT|SC_MOD_DELETETEXT))
+            Preview_TextChanged(pCurDoc);
           break;
 
         case SCN_SAVEPOINTREACHED:
@@ -5339,6 +5367,9 @@ void LoadSettings()
   if (efrData.bAllTabs) efrData.bAllTabs = TRUE;
 
   iFindAllHeight = max(IniSectionGetInt(pIniSection,L"FindAllHeight",0),0);
+
+  iPreviewSplit = max(min(IniSectionGetInt(pIniSection,L"PreviewSplit",50),90),10);
+  iPreviewZoom = max(min(IniSectionGetInt(pIniSection,L"PreviewZoom",100),300),50);
 
   if (!IniSectionGetString(pIniSection,L"OpenWithDir",L"",
         tchOpenWithDir,COUNTOF(tchOpenWithDir)))
@@ -5656,6 +5687,8 @@ void SaveSettings(BOOL bSaveSettingsNow)
   IniSectionSetInt(pIniSection,L"NoFindWrap",efrData.bNoFindWrap);
   IniSectionSetInt(pIniSection,L"FindAllTabs",efrData.bAllTabs);
   IniSectionSetInt(pIniSection,L"FindAllHeight",iFindAllHeight);
+  IniSectionSetInt(pIniSection,L"PreviewSplit",iPreviewSplit);
+  IniSectionSetInt(pIniSection,L"PreviewZoom",iPreviewZoom);
   PathRelativeToApp(tchOpenWithDir,wchTmp,COUNTOF(wchTmp),FALSE,TRUE,flagPortableMyDocs);
   IniSectionSetString(pIniSection,L"OpenWithDir",wchTmp);
   PathRelativeToApp(tchFavoritesDir,wchTmp,COUNTOF(wchTmp),FALSE,TRUE,flagPortableMyDocs);
@@ -6803,6 +6836,7 @@ void ApplyColorMode(HWND hwnd)
   for (i = 0; i < Doc_GetCount(); i++)
     DarkMode_ApplyToControl(Doc_Get(i)->hwndEdit,L"DarkMode_Explorer");
   FindAll_ApplyColorMode();
+  Preview_ApplyColorMode();
 
   DarkMode_ApplyToMainWindow(hwnd,TRUE);
   UpdateStatusbar();
@@ -6882,6 +6916,7 @@ void DocDestroy(DOCUMENT *pDoc)
 {
   StopFileWatching(pDoc);
   FindAll_DocClosed(pDoc);
+  Preview_DocClosed(pDoc);
   Doc_Remove(pDoc);
   TabBar_Select(pCurDoc);
 
@@ -6931,6 +6966,9 @@ static void DocSwitch(DOCUMENT *pDoc)
 
   if (pDoc->bAskEOLs)
     SetAskEOLs(pDoc);
+
+  // This tab's preview mode
+  Preview_DocSwitched();
 }
 
 

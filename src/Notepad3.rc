@@ -276,6 +276,15 @@ BEGIN
         MENUITEM "Zoom &In\tCtrl++",            IDM_VIEW_ZOOMIN
         MENUITEM "Zoom &Out\tCtrl+-",           IDM_VIEW_ZOOMOUT
         MENUITEM "Reset &Zoom\tCtrl+/",         IDM_VIEW_RESETZOOM
+        MENUITEM SEPARATOR
+        POPUP "Mar&kdown Preview"
+        BEGIN
+            MENUITEM "&Source Only",                IDM_VIEW_PREVIEW_SOURCE
+            MENUITEM "Side &by Side",               IDM_VIEW_PREVIEW_SPLIT
+            MENUITEM "&Rendered Only",              IDM_VIEW_PREVIEW_RENDERED
+            MENUITEM SEPARATOR
+            MENUITEM "&Next Mode\tCtrl+Shift+F12",  IDM_VIEW_PREVIEW_CYCLE
+        END
     END
     POPUP "&Settings"
     BEGIN
@@ -524,6 +533,8 @@ BEGIN
     VK_F12,         IDM_VIEW_SCHEMECONFIG,  VIRTKEY, CONTROL, NOINVERT
     VK_F12,         IDM_VIEW_FONT,          VIRTKEY, ALT, NOINVERT
     VK_F12,         IDM_VIEW_USE2NDDEFAULT, VIRTKEY, SHIFT, NOINVERT
+    VK_F12,         IDM_VIEW_PREVIEW_CYCLE, VIRTKEY, SHIFT, CONTROL,
+                                                    NOINVERT
     VK_F2,          IDM_EDIT_SELTONEXT,     VIRTKEY, NOINVERT
     VK_F2,          IDM_EDIT_SELTOPREV,     VIRTKEY, SHIFT, NOINVERT
     VK_F3,          IDM_EDIT_FINDNEXT,      VIRTKEY, NOINVERT

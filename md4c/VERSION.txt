@@ -1,0 +1,8 @@
+md4c - Markdown parser for C
+https://github.com/mity/md4c
+
+Version: 0.6.0 (tag v0.6.0, commit 7fc1815a5eeba2af7d6120a76202bf59f3b6e6e4)
+Licence: MIT (LICENSE.md)
+
+Files taken unchanged from src/: md4c.c, md4c.h, md4c-html.c, md4c-html.h,
+entity.c, entity.h. Nothing else from the repository is used.

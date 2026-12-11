@@ -1,0 +1,9 @@
+litehtml - HTML/CSS rendering engine
+https://github.com/litehtml/litehtml
+
+Version: 0.10 (tag v0.10, commit 9bc84b8b8d15a4e50f18b327aa30955048b441c2)
+Licence: BSD 3-Clause (LICENSE); bundled gumbo HTML parser: Apache 2.0 (src/gumbo/LICENSE)
+
+Files taken unchanged: include/, src/*.cpp, src/*.h, src/gumbo/ (C sources,
+include/, visualc/include). Not taken: containers, tests, CMake files,
+gumbo's char_ref.rl and tag.in.

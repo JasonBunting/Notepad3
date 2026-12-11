@@ -20,6 +20,7 @@ This project is not affiliated with or endorsed by Florian Balmer. It is also un
 | Markdown syntax highlighting | Done |
 | Menu item to replace Windows Notepad | Done |
 | Dark mode for the editor, the main window and the menus | Done |
+| Markdown preview beside or instead of the source | Done |
 
 ### Tabs
 
@@ -105,7 +106,7 @@ Settings > Toolbar Icon Size sets the size of the main toolbar's icons: Small (1
 
 ### Markdown highlighting
 
-Files ending in `.md`, `.markdown`, `.mdown`, `.mkd`, `.mkdn` or `.mdwn` open with the Markdown scheme (also under View > Syntax Scheme, and its colours under Customize Schemes). It colours the markup as you type and changes nothing in the text: all markup characters stay visible, and there is no preview.
+Files ending in `.md`, `.markdown`, `.mdown`, `.mkd`, `.mkdn` or `.mdwn` open with the Markdown scheme (also under View > Syntax Scheme, and its colours under Customize Schemes). It colours the markup as you type and changes nothing in the text: all markup characters stay visible. To see the document rendered, use the Markdown preview.
 
 - Coloured: headings `#` to `######`, **strong**, *emphasis*, `inline code`, code blocks fenced with three backticks or `~~~`, the `>` of block quotes, list markers, links and images, horizontal rules and `~~strikeout~~`.
 - A heading needs a space after its `#` marks. An underscore inside a word (`snake_case_name`) is not emphasis. Emphasis or inline code left open ends at the next empty line.
@@ -121,6 +122,26 @@ Settings > Color Mode chooses Light, Dark or Follow Windows, which uses the app 
 - A dark value that holds only colours (`fore`, `back`, `alpha`, `eolfilled`) takes the font, size, bold and the other attributes from the light value, so a font chosen once applies in both modes. Default Font in dark mode changes the light value's font. A dark value with a font or other attribute of its own uses it as it is.
 - Printing always uses the light colours.
 - The dark menu bar and scrollbars use functions Windows 10 and 11 don't document. Where they are missing, those parts stay light.
+
+### Markdown preview
+
+View > Markdown Preview shows a Markdown tab rendered, the way GitHub shows it. Each tab has its own mode:
+
+1. **Source Only**, the default: the editor alone, as before.
+2. **Side by Side**: the editor on the left, the rendered document on the right. Drag the divider between them to change the split. The editor keeps the focus.
+3. **Rendered Only**: the rendered document alone. It takes the focus and scrolls with the arrow keys, Page Up, Page Down, Home and End.
+
+Ctrl+Shift+F12 (View > Markdown Preview > Next Mode) moves to the next mode. The submenu is available only in tabs using the Markdown scheme; changing a tab to another scheme returns it to Source Only. The toolbar, tab strip, Find All panel and status bar stay where they are in every mode.
+
+- The preview follows your typing, about 0.3 s after you stop. For large documents the wait is longer: twice the time the last render took, up to 3 s, since rendering holds up the editor (about 2 s for a 1 MB document).
+- Each tab's mode is kept across restarts with the rest of the session. The divider position (PreviewSplit, percent of the width for the editor, 10 to 90, default 50) and the preview's text size (PreviewZoom, percent, 50 to 300, default 100; Ctrl+mouse wheel over the preview) are settings shared by all tabs.
+- It uses GitHub's Markdown: tables, ~~strikeout~~, task lists, footnotes, > [!NOTE] admonitions and plain web addresses as links. HTML in the document is shown; scripts never run. A `` `mermaid `` block is shown as ordinary code.
+- The look follows the colour mode, light or dark. To change it, put a stylesheet named Notepad3.css beside the settings file in use; it's applied after the built-in one, and read again on every update. For example .markdown-body { font-size: 18px; }.
+- Images are shown from local files, relative to the document's folder (absolute paths in a new, unsaved tab). Images on the web are never downloaded: their alt text is shown instead.
+- Clicking a web or mailto: link opens it with the program Windows uses for it; a #heading link scrolls to that heading. Other links do nothing.
+- The preview never changes the text, encoding or line endings of the document.
+- Not included: selecting or copying text in the rendered view, scrolling the editor and preview together, Mermaid or other diagrams, syntax colouring in code blocks, web images, and printing or exporting the rendered view.
+- The Markdown is converted by md4c and laid out by litehtml (see Credits), drawn with Direct2D and DirectWrite; both libraries are built into the executable.
 
 ### Replacing Windows Notepad
 
@@ -170,5 +191,7 @@ The editor looks for `Notepad3.ini` beside the executable first and falls back t
 
 - **Notepad2** is Copyright © 2004-2011 Florian Balmer and is distributed under a BSD-style license. See [License.txt](License.txt). The original author's notes on the source code are in [Readme.txt](Readme.txt).
 - **Scintilla** 2.24, the editing component in `scintilla/`, is Copyright 1998-2003 by Neil Hodgson. See [scintilla/License.txt](scintilla/License.txt).
+- **md4c** 0.6.0, the Markdown parser in md4c/, is Copyright © 2016-2026 Martin Mitáš and is distributed under the MIT license. See [md4c/LICENSE.md](md4c/LICENSE.md).
+- **litehtml** 0.10, the HTML and CSS layout engine in litehtml/, is Copyright (c) 2013 Yuri Kobets (tordex) and is distributed under the BSD 3-Clause license. See [litehtml/LICENSE](litehtml/LICENSE). It includes the **gumbo** HTML parser, distributed under the Apache License 2.0. See [litehtml/src/gumbo/LICENSE](litehtml/src/gumbo/LICENSE).
 
-Both licenses require their copyright notices to be kept with the source and with any binary distribution. Florian Balmer's name may not be used to endorse or promote this fork.
+All of these licenses require their copyright notices to be kept with the source and with any binary distribution. Florian Balmer's name may not be used to endorse or promote this fork.

@@ -85,6 +85,9 @@ typedef struct _document
   int        iBackupEncoding;         // at the time it was written
   int        iBackupOriginalEncoding;
 
+  // Markdown preview (Preview.cpp)
+  int        iPreviewMode;            // PREVIEW_SOURCE, PREVIEW_SPLIT or PREVIEW_RENDERED
+
 } DOCUMENT, *LPDOCUMENT;
 
 

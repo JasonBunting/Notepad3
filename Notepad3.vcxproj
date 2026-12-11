@@ -63,7 +63,7 @@
     </ResourceCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalDependencies>kernel32.lib;user32.lib;gdi32.lib;advapi32.lib;shell32.lib;shlwapi.lib;comdlg32.lib;comctl32.lib;winspool.lib;imm32.lib;ole32.lib;oleaut32.lib;psapi.lib</AdditionalDependencies>
+      <AdditionalDependencies>kernel32.lib;user32.lib;gdi32.lib;advapi32.lib;shell32.lib;shlwapi.lib;comdlg32.lib;comctl32.lib;winspool.lib;imm32.lib;ole32.lib;oleaut32.lib;psapi.lib;d2d1.lib;dwrite.lib;windowscodecs.lib</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
@@ -119,6 +119,495 @@
     <ClCompile Include="src\Tabs.c" />
     <ClCompile Include="src\FindAll.c" />
     <ClCompile Include="src\DarkMode.c" />
+    <ClCompile Include="src\Preview.cpp">
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalIncludeDirectories>litehtml\include;md4c;scintilla\include</AdditionalIncludeDirectories>
+      <AdditionalOptions>/utf-8 /permissive- %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <!-- Vendored libraries: warnings off, own include paths and object folders. -->
+    <ClCompile Include="md4c\entity.c">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>md4c</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)md4c\</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="md4c\md4c-html.c">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>md4c</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)md4c\</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="md4c\md4c.c">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>md4c</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)md4c\</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\background.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\codepoint.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\css_borders.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\css_length.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\css_parser.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\css_properties.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\css_selector.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\css_tokenizer.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\document.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\document_container.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_anchor.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_base.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_before_after.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_body.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_break.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_cdata.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_comment.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_div.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_font.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_image.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_link.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_para.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_script.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_space.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_style.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_table.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_td.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_text.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_title.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\el_tr.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\element.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\encodings.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\flex_item.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\flex_line.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\formatting_context.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gradient.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\html.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\html_microsyntaxes.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\html_tag.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\iterators.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\line_box.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\media_query.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\num_cvt.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\render_block.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\render_block_context.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\render_flex.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\render_image.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\render_inline_context.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\render_item.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\render_table.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\string_id.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\strtod.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\style.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\stylesheet.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\table.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\url.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\url_path.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\utf8_strings.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\web_color.cpp">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\include\litehtml;litehtml\include;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)litehtml\</ObjectFileName>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /permissive- /wd4244 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\attribute.c">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\src\gumbo\visualc\include;litehtml\src\gumbo\include\gumbo;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)gumbo\</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\char_ref.c">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\src\gumbo\visualc\include;litehtml\src\gumbo\include\gumbo;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)gumbo\</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\error.c">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\src\gumbo\visualc\include;litehtml\src\gumbo\include\gumbo;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)gumbo\</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\parser.c">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\src\gumbo\visualc\include;litehtml\src\gumbo\include\gumbo;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)gumbo\</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\string_buffer.c">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\src\gumbo\visualc\include;litehtml\src\gumbo\include\gumbo;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)gumbo\</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\string_piece.c">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\src\gumbo\visualc\include;litehtml\src\gumbo\include\gumbo;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)gumbo\</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\tag.c">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\src\gumbo\visualc\include;litehtml\src\gumbo\include\gumbo;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)gumbo\</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\tokenizer.c">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\src\gumbo\visualc\include;litehtml\src\gumbo\include\gumbo;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)gumbo\</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\utf8.c">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\src\gumbo\visualc\include;litehtml\src\gumbo\include\gumbo;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)gumbo\</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\util.c">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\src\gumbo\visualc\include;litehtml\src\gumbo\include\gumbo;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)gumbo\</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="litehtml\src\gumbo\vector.c">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>litehtml\src\gumbo\visualc\include;litehtml\src\gumbo\include\gumbo;litehtml\src\gumbo\include</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)gumbo\</ObjectFileName>
+    </ClCompile>
     <ClCompile Include="scintilla\lexers\LexAsm.cxx" />
     <ClCompile Include="scintilla\lexers\LexConf.cxx" />
     <ClCompile Include="scintilla\lexers\LexCPP.cxx" />
@@ -170,6 +659,7 @@
     <ClInclude Include="src\Dialogs.h" />
     <ClInclude Include="src\Dlapi.h" />
     <ClInclude Include="src\Document.h" />
+    <ClInclude Include="src\Preview.h" />
     <ClInclude Include="src\Edit.h" />
     <ClInclude Include="src\Helpers.h" />
     <ClInclude Include="src\Notepad3.h" />

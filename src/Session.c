@@ -28,6 +28,7 @@
 #include "session.h"
 #include "dialogs.h"
 #include "helpers.h"
+#include "Preview.h"
 #include "resource.h"
 
 
@@ -688,6 +689,8 @@ static LPWSTR Session_BuildManifest()
           iTopLine - (int)SendMessage(hwnd,SCI_VISIBLEFROMDOCLINE,iDocTopLine,0));
     p = Session_AddInt(p,L"XOffset",(int)SendMessage(hwnd,SCI_GETXOFFSET,0,0));
     p = Session_AddInt(p,L"Zoom",(int)SendMessage(hwnd,SCI_GETZOOM,0,0));
+    if (pDoc->iPreviewMode)
+      p = Session_AddInt(p,L"Preview",pDoc->iPreviewMode);
     if (lstrlen(pDoc->szCurFile)) {
       wsprintf(tch,L"%08X%08X",fs.dwSizeHigh,fs.dwSizeLow);
       p = Session_AddString(p,L"FileSize",tch);
@@ -1040,6 +1043,9 @@ static BOOL Session_RestoreTab(LPCWSTR lpSection,BOOL *pbComplete,BOOL *pbUnread
   SendMessage(hwndEdit,SCI_SETZOOM,max(min(IniSectionGetInt(lpSection,L"Zoom",0),20),-10),0);
   UpdateLineNumberWidth();
 
+  // Markdown preview mode, used only while the scheme is Markdown
+  pDoc->iPreviewMode = max(min(IniSectionGetInt(lpSection,L"Preview",PREVIEW_SOURCE),PREVIEW_MODES-1),PREVIEW_SOURCE);
+
   // The undo history is gone, and with it the state without changes
   pDoc->bModified = pDoc->bSavePointLost =
     (bBackup && IniSectionGetInt(lpSection,L"Modified",0));
@@ -1278,6 +1284,7 @@ BOOL Session_Restore()
 
   Session_MarkWindow();
   Session_Changed();
+  Preview_DocSwitched();
   return(Doc_GetCount() > 1 || !DocIsPristine(pCurDoc));
 }
 

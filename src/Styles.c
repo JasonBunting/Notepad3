@@ -32,6 +32,7 @@
 #include "document.h"
 #include "dialogs.h"
 #include "helpers.h"
+#include "Preview.h"
 #include "resource.h"
 
 
@@ -1998,6 +1999,7 @@ void Style_SetLexer(HWND hwnd,PEDITLEXER pLexNew)
 
   // Save current lexer
   pCurDoc->pLexCurrent = pLexNew;
+  Preview_LexerChanged(pCurDoc);
 }
 
 

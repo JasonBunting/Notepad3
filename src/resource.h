@@ -340,6 +340,10 @@
 #define IDM_VIEW_COLORMODE_LIGHT        40454
 #define IDM_VIEW_COLORMODE_DARK         40455
 #define IDM_VIEW_COLORMODE_SYSTEM       40456
+#define IDM_VIEW_PREVIEW_SOURCE         40457
+#define IDM_VIEW_PREVIEW_SPLIT          40458
+#define IDM_VIEW_PREVIEW_RENDERED       40459
+#define IDM_VIEW_PREVIEW_CYCLE          40460
 #define IDM_HELP_ABOUT                  40500
 #define IDM_TRAY_RESTORE                40600
 #define IDM_TRAY_EXIT                   40601
