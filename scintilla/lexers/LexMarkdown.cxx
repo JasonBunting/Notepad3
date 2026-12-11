@@ -29,6 +29,15 @@
  *
  *  Written by Jon Strait - jstrait@moonloop.net
  *
+ *  Changed for Notepad3, each place is marked with [Notepad3]:
+ *  - Lines starting with three backticks delimit code blocks, like
+ *    "~~~" does. The fence that opened a block is kept in the line
+ *    state, as only the same kind of fence closes it.
+ *  - The text of "#" headers is highlighted, not only the "#".
+ *    A header needs a space after its "#" characters.
+ *  - Underscores inside of words are not emphasis.
+ *  - Inline styles end at an empty line.
+ *
  *  The License.txt file describes the conditions under which this
  *  software may be distributed.
  *
@@ -76,25 +85,66 @@ static bool FollowToLineEnd(const int ch, const int state, const unsigned int en
     else return false;
 }
 
-// Set the state on text section from current to length characters,
-// then set the rest until the newline to default, except for any characters matching token
-static void SetStateAndZoom(const int state, const int length, const int token, StyleContext &sc) {
-    sc.SetState(state);
-    sc.Forward(length);
-    sc.SetState(SCE_MARKDOWN_DEFAULT);
-    sc.Forward();
-    bool started = false;
-    while (sc.More() && !IsNewline(sc.ch)) {
-        if (sc.ch == token && !started) {
-            sc.SetState(state);
-            started = true;
-        }
-        else if (sc.ch != token) {
-            sc.SetState(SCE_MARKDOWN_DEFAULT);
-            started = false;
-        }
-        sc.Forward();
+// [Notepad3] Letters, digits and all non-ASCII bytes are parts of words
+static inline bool IsWordPart(const int ch) {
+    return (ch >= 0x80 || ch < 0 || (ch >= '0' && ch <= '9') ||
+            (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z'));
+}
+
+// [Notepad3] The states that are started and ended inside of a line
+static inline bool IsInlineState(const int state) {
+    return (state == SCE_MARKDOWN_STRONG1 || state == SCE_MARKDOWN_STRONG2 ||
+            state == SCE_MARKDOWN_EM1 || state == SCE_MARKDOWN_EM2 ||
+            state == SCE_MARKDOWN_CODE || state == SCE_MARKDOWN_CODE2 ||
+            state == SCE_MARKDOWN_STRIKEOUT);
+}
+
+// [Notepad3] Three or more backticks that are the first characters of their
+// line, apart from whitespace, with no further backtick on the line.
+// Returns 0 if this is not such a fence, 1 if only whitespace follows it
+// (it can open or close a block), 2 if text follows it (it can only open one)
+static int BacktickFence(const unsigned int docLength, StyleContext &sc) {
+    int i = 0;
+    while ((--i + (int)sc.currentPos) >= 0 && !IsNewline(sc.GetRelative(i))) {
+        if (!IsASpaceOrTab(sc.GetRelative(i)))
+            return 0;
     }
+    unsigned int j = 0;
+    while (sc.currentPos + j < docLength && sc.GetRelative(j) == '`')
+        ++j;
+    if (j < 3)
+        return 0;
+    int kind = 1;
+    for (; sc.currentPos + j < docLength && !IsNewline(sc.GetRelative(j)); ++j) {
+        if (sc.GetRelative(j) == '`')
+            return 0;
+        if (!IsASpaceOrTab(sc.GetRelative(j)))
+            kind = 2;
+    }
+    return kind;
+}
+
+// [Notepad3] True at the start of a line with nothing but whitespace
+static bool IsBlankLine(const unsigned int docLength, StyleContext &sc) {
+    unsigned int j = 0;
+    while (sc.currentPos + j < docLength && IsASpaceOrTab(sc.GetRelative(j)))
+        ++j;
+    return (sc.currentPos + j >= docLength || IsNewline(sc.GetRelative(j)));
+}
+
+// [Notepad3] Set the state on the whole header line: the token characters,
+// which have to be followed by whitespace, and the text up to the newline
+static void SetStateAndZoom(const int state, const int length, const int /*token*/, StyleContext &sc) {
+    const int chAfter = sc.GetRelative(length);
+    if (!IsASpaceOrTab(chAfter) && !IsNewline(chAfter) && sc.More()) {
+        // Not a header, e.g. "#hashtag". The caller moves on from here.
+        sc.Forward(length);
+        sc.SetState(SCE_MARKDOWN_DEFAULT);
+        return;
+    }
+    sc.SetState(state);
+    while (sc.More() && !IsNewline(sc.ch))
+        sc.Forward();
     sc.SetState(SCE_MARKDOWN_LINE_BEGIN);
 }
 
@@ -148,9 +198,38 @@ static void ColorizeMarkdownDoc(unsigned int startPos, int length, int initStyle
     // in the default state.
     bool freezeCursor = false;
 
+    // [Notepad3] The fence of the code block the lexer is in: 1 for "~~~",
+    // 2 for backticks, 0 if not known. Each line of a block has it as line state.
+    const unsigned int docLength = styler.Length();
+    int fence = 0;
+    if (initStyle == SCE_MARKDOWN_CODEBK) {
+        const int line = styler.GetLine(startPos);
+        if (line > 0)
+            fence = styler.GetLineState(line - 1);
+        if (fence != 1 && fence != 2)
+            fence = 0;
+    }
+
     StyleContext sc(startPos, length, initStyle, styler);
 
     while (sc.More()) {
+        // [Notepad3]
+        if (sc.atLineStart) {
+            styler.SetLineState(styler.GetLine(sc.currentPos),
+                                (sc.state == SCE_MARKDOWN_CODEBK) ? fence : 0);
+            // Emphasis, code and the like, left open, end at an empty line
+            if (IsInlineState(sc.state) && IsBlankLine(docLength, sc))
+                sc.SetState(SCE_MARKDOWN_LINE_BEGIN);
+        }
+        // [Notepad3] A line of backticks opens a code block
+        if (sc.ch == '`' && sc.state != SCE_MARKDOWN_CODEBK && BacktickFence(docLength, sc)) {
+            sc.SetState(SCE_MARKDOWN_CODEBK);
+            fence = 2;
+            styler.SetLineState(styler.GetLine(sc.currentPos), fence);
+            sc.Forward();
+            continue;
+        }
+
         // Skip past escaped characters
         if (sc.ch == '\\') {
             sc.Forward();
@@ -216,16 +295,20 @@ static void ColorizeMarkdownDoc(unsigned int startPos, int length, int initStyle
                 sc.ForwardSetState(SCE_MARKDOWN_DEFAULT);
         }
         else if (sc.state == SCE_MARKDOWN_EM2) {
-            if (sc.ch == '_' && sc.chPrev != ' ')
+            // [Notepad3] not at an underscore inside of a word
+            if (sc.ch == '_' && sc.chPrev != ' ' && !IsWordPart(sc.chNext))
                 sc.ForwardSetState(SCE_MARKDOWN_DEFAULT);
         }
         else if (sc.state == SCE_MARKDOWN_CODEBK) {
-            if (sc.atLineStart && sc.Match("~~~")) {
+            // [Notepad3] closed by the kind of fence that opened the block
+            if ((fence != 2 && sc.atLineStart && sc.Match("~~~")) ||
+                    (fence != 1 && sc.ch == '`' && BacktickFence(docLength, sc) == 1)) {
                 int i = 1;
                 while (!IsNewline(sc.GetRelative(i)) && sc.currentPos + i < endPos)
                     i++;
                 sc.Forward(i);
                 sc.SetState(SCE_MARKDOWN_DEFAULT);
+                fence = 0;
             }
         }
         else if (sc.state == SCE_MARKDOWN_STRIKEOUT) {
@@ -257,8 +340,12 @@ static void ColorizeMarkdownDoc(unsigned int startPos, int length, int initStyle
             }
             // Code block
             else if (sc.Match("~~~")) {
-                if (!HasPrevLineContent(sc))
+                if (!HasPrevLineContent(sc)) {
                     sc.SetState(SCE_MARKDOWN_CODEBK);
+                    // [Notepad3]
+                    fence = 1;
+                    styler.SetLineState(styler.GetLine(sc.currentPos), fence);
+                }
                 else
                     sc.SetState(SCE_MARKDOWN_DEFAULT);
             }
@@ -385,6 +472,9 @@ static void ColorizeMarkdownDoc(unsigned int startPos, int length, int initStyle
                 sc.SetState(SCE_MARKDOWN_STRONG1);
                 sc.Forward();
            }
+            // [Notepad3] underscores inside of words are not markup
+            else if (sc.ch == '_' && IsWordPart(sc.chPrev))
+                ;
             else if (sc.Match("__") && sc.GetRelative(2) != ' ') {
                 sc.SetState(SCE_MARKDOWN_STRONG2);
                 sc.Forward();

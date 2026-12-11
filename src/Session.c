@@ -63,6 +63,7 @@ extern HWND  hwndEdit;
 extern WCHAR szIniFile[MAX_PATH];
 extern WCHAR szIniFile2[MAX_PATH];
 extern DWORD dwLastIOError;
+extern EDITLEXER lexDefault;
 extern int   iDefaultCodePage;
 extern int   iSrcEncoding;
 extern int   iWeakSrcEncoding;
@@ -1029,7 +1030,10 @@ static BOOL Session_RestoreTab(LPCWSTR lpSection,BOOL *pbComplete,BOOL *pbUnread
     SetAskEOLs(pDoc);
 
   IniSectionGetString(lpSection,L"Scheme",L"",tch,COUNTOF(tch));
-  if (!Style_SetLexerFromSection(hwndEdit,tch))
+  // A tab that was plain text follows its file name again, the scheme for it
+  // may be newer than the session
+  if ((lstrlen(tchFile) && lstrcmpi(tch,lexDefault.pszName) == 0) ||
+      !Style_SetLexerFromSection(hwndEdit,tch))
     Style_SetLexerFromFile(hwndEdit,tchFile);
 
   // Each tab has its own zoom, set before the scroll position is restored

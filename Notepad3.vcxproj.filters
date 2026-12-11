@@ -75,6 +75,9 @@
     <ClCompile Include="scintilla\lexers\LexHTML.cxx">
       <Filter>Scintilla\lexers</Filter>
     </ClCompile>
+    <ClCompile Include="scintilla\lexers\LexMarkdown.cxx">
+      <Filter>Scintilla\lexers</Filter>
+    </ClCompile>
     <ClCompile Include="scintilla\lexers\LexOthers.cxx">
       <Filter>Scintilla\lexers</Filter>
     </ClCompile>

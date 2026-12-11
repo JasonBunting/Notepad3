@@ -30,7 +30,8 @@ Features
   - Syntax highlighting: HTML, XML, PHP, ASP (JS, VBS), CSS,
     JavaScript, VBScript, C/C++, C#, Resource Script, Makefiles, Java,
     Visual Basic, Pascal, Assembly, SQL, Perl, Python, Configuration
-    Files, Apache Config Files, PowerShell, Batch Files, Diff Files
+    Files, Apache Config Files, PowerShell, Batch Files, Diff Files,
+    Markdown
   - Drag & drop text editing inside and outside Notepad3
   - Basic regular expression search and replace
   - Useful word, line and block editing shortcuts
@@ -917,6 +918,8 @@ Command Line Switches
     /f    Specify ini-file; /f0 use no ini-file (don't save settings).
     /u    Launch with elevated privileges.
     /z    Skip next (usable for registry-based Notepad replacement).
+          Settings > Replace Windows Notepad sets this up, and removes
+          it again. It needs administrator rights.
     /?    Display a brief summary about command line parameters.
 
 

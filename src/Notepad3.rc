@@ -327,8 +327,11 @@ BEGIN
             MENUITEM "&Small",                      IDM_VIEW_TBICONS_SMALL
             MENUITEM "&Medium",                     IDM_VIEW_TBICONS_MEDIUM
             MENUITEM "&Large",                      IDM_VIEW_TBICONS_LARGE
+            MENUITEM "E&xtra Large",                IDM_VIEW_TBICONS_XLARGE
         END
         MENUITEM "Sh&ow Statusbar",             IDM_VIEW_STATUSBAR
+        MENUITEM SEPARATOR
+        MENUITEM "Replace Windows Notepad...",  IDM_VIEW_REPLACENOTEPAD
         MENUITEM SEPARATOR
         MENUITEM "Save Settings On E&xit",      IDM_VIEW_SAVESETTINGS
         MENUITEM "Save Settings &Now\tF7",      IDM_VIEW_SAVESETTINGSNOW
@@ -363,6 +366,7 @@ BEGIN
             MENUITEM "&Small",                      IDM_VIEW_TBICONS_SMALL
             MENUITEM "&Medium",                     IDM_VIEW_TBICONS_MEDIUM
             MENUITEM "&Large",                      IDM_VIEW_TBICONS_LARGE
+            MENUITEM "E&xtra Large",                IDM_VIEW_TBICONS_XLARGE
         END
         MENUITEM "Show &Statusbar",             IDM_VIEW_STATUSBAR
     END
@@ -1583,6 +1587,9 @@ BEGIN
     IDS_SESSION_WRITEERR    "The open tabs could not be kept for the next start, you can save your changes now.\nError writing to:\n%s"
     IDS_FIND_WRAPTABSFW     "Reached the end of the last tab, restarting search at the first tab."
     IDS_FIND_WRAPTABSRE     "Reached the beginning of the first tab, restarting search at the last tab."
+    IDS_NPREPLACE_SET       "Open everything that starts Windows Notepad in Notepad3 instead?\n\nThis applies to all users of this computer and needs administrator rights. Windows will start this program file:\n%s\n\nIf that file is moved or deleted, Notepad will not start until this setting is turned off, or turned on again from the new place."
+    IDS_NPREPLACE_UNSET     "Stop replacing Windows Notepad?\n\nWindows Notepad will start again as before. This needs administrator rights."
+    IDS_NPREPLACE_FAIL      "The setting could not be changed."
 END
 
 STRINGTABLE
@@ -1751,6 +1758,7 @@ BEGIN
     63019                   "Python Script"
     63020                   "Apache Config Files"
     63021                   "PowerShell Script"
+    63022                   "Markdown"
 END
 
 STRINGTABLE
@@ -1951,6 +1959,21 @@ BEGIN
     63255                   "Format body"
     63256                   "HTML Element Text"
     63257                   "XML Element Text"
+    63258                   "Heading 1"
+    63259                   "Heading 2"
+    63260                   "Heading 3"
+    63261                   "Heading 4"
+    63262                   "Heading 5"
+    63263                   "Heading 6"
+    63264                   "Strong"
+    63265                   "Emphasis"
+    63266                   "Inline Code"
+    63267                   "Code Block"
+    63268                   "Block Quote"
+    63269                   "List Marker"
+    63270                   "Link"
+    63271                   "Horizontal Rule"
+    63272                   "Strikeout"
 END
 
 #endif    // English (U.S.) resources

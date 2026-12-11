@@ -17,6 +17,8 @@ This project is not affiliated with or endorsed by Florian Balmer. It is also un
 | Find All across all open tabs, with a list of results | Done |
 | Rename the application to Notepad3, with its own version numbers (from 1.0.0) | Done |
 | Larger toolbar icons, following the display scaling | Done |
+| Markdown syntax highlighting | Done |
+| Menu item to replace Windows Notepad | Done |
 
 ### Tabs
 
@@ -94,11 +96,29 @@ With "In all open tabs" ticked in the Replace dialog (Ctrl+H), Replace All repla
 
 ### Toolbar icon size
 
-Settings > Toolbar Icon Size sets the size of the main toolbar's icons: Small (16 pixels, as in Notepad2), Medium (24), Large (32), or Automatic, the default, which follows the display scaling (16 pixels at 100%, 24 at 150%, 32 at 200%, and sizes in between at other scalings). The same menu is on the toolbar's right-click menu. The change takes effect at once, keeps a customized button order, and is kept with the other settings (`ToolbarIconSize`: 0 for Automatic, or 16, 24 or 32).
+Settings > Toolbar Icon Size sets the size of the main toolbar's icons: Small (16 pixels, as in Notepad2), Medium (24), Large (32), Extra Large (42), or Automatic, the default, which follows the display scaling (16 pixels at 100%, 24 at 150%, 32 at 200%, and sizes in between at other scalings). The same menu is on the toolbar's right-click menu. The change takes effect at once, keeps a customized button order, and is kept with the other settings (`ToolbarIconSize`: 0 for Automatic, or 16, 24, 32 or 42).
 
 - The icons are the original 16-pixel artwork scaled up, so Large is an exact doubling and the other sizes are slightly soft.
 - Toolbar bitmaps of your own in the `[Toolbar Images]` section are shown at their own size with Automatic, and scaled to the chosen size otherwise.
 - The small buttons inside dialogs are not affected.
+
+### Markdown highlighting
+
+Files ending in `.md`, `.markdown`, `.mdown`, `.mkd`, `.mkdn` or `.mdwn` open with the Markdown scheme (also under View > Syntax Scheme, and its colours under Customize Schemes). It colours the markup as you type and changes nothing in the text: all markup characters stay visible, and there is no preview.
+
+- Coloured: headings `#` to `######`, **strong**, *emphasis*, `inline code`, code blocks fenced with three backticks or `~~~`, the `>` of block quotes, list markers, links and images, horizontal rules and `~~strikeout~~`.
+- A heading needs a space after its `#` marks. An underscore inside a word (`snake_case_name`) is not emphasis. Emphasis or inline code left open ends at the next empty line.
+- Known gaps: underlined (`===`) headings, tables and inline HTML are not coloured; a list marker indented four or more spaces is not recognised; `~~~` fences need an empty line before them.
+- The highlighting comes from Scintilla's Markdown lexer (`scintilla/lexers/LexMarkdown.cxx`) with a few fixes, each marked `[Notepad3]` in that file.
+
+### Replacing Windows Notepad
+
+Settings > Replace Windows Notepad makes Windows start Notepad3 wherever it would start Notepad; with a Notepad3 window already open, the file opens there as a new tab. The item is checked while this is in effect, and choosing it again turns it off. Both ask for confirmation and for administrator rights.
+
+- It applies to all users of the computer. Windows Notepad itself is not changed.
+- It is the registry-based replacement Notepad2 supports with `/z`: the value `Debugger` = `"<path>\Notepad3.exe" /z` under `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\notepad.exe`. Turning it off removes that value.
+- Windows starts the program file the item was chosen in. If that file is moved or deleted, Notepad does not start until the setting is turned off or turned on again from the new place, so use a copy in a permanent folder, not a build output folder.
+- A replacement set by another program, such as Notepad2, is overwritten when the item is turned on.
 
 ### Shortcuts that changed
 

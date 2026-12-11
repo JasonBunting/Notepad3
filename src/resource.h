@@ -335,6 +335,8 @@
 #define IDM_VIEW_TBICONS_SMALL          40449
 #define IDM_VIEW_TBICONS_MEDIUM         40450
 #define IDM_VIEW_TBICONS_LARGE          40451
+#define IDM_VIEW_TBICONS_XLARGE         40452
+#define IDM_VIEW_REPLACENOTEPAD         40453
 #define IDM_HELP_ABOUT                  40500
 #define IDM_TRAY_RESTORE                40600
 #define IDM_TRAY_EXIT                   40601
@@ -437,6 +439,9 @@
 #define IDS_REPLTABS_NONE               50071
 #define IDS_REPLTABS_NOTE               50072
 #define IDS_REPLTABS_DONE               50073
+#define IDS_NPREPLACE_SET               50074
+#define IDS_NPREPLACE_UNSET             50075
+#define IDS_NPREPLACE_FAIL              50076
 #define IDS_CMDLINEHELP                 60000
 
 // Next default values for new objects

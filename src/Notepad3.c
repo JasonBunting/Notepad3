@@ -160,7 +160,7 @@ BOOL      bRecentTabOrder;
 BOOL      bTransparentMode;
 BOOL      bTransparentModeAvailable;
 BOOL      bShowToolbar;
-int       iToolbarIconSize; // 0 = automatic, else 16, 24 or 32 pixels
+int       iToolbarIconSize; // 0 = automatic, else 16, 24, 32 or 42 pixels
 BOOL      bShowStatusbar;
 
 typedef struct _wi
@@ -1999,6 +1999,86 @@ static BOOL FindsInOtherTabs()
 
 //=============================================================================
 //
+//  Registry-based replacement of Windows Notepad: Windows starts the program
+//  named as "Debugger" of notepad.exe, followed by the command line Notepad
+//  was to get. /z skips the first argument of that, the path of notepad.exe.
+//
+//
+static const WCHAR wchNotepadIFEO[] =
+  L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\notepad.exe";
+
+static void GetNotepadReplacementCmd(LPWSTR lpCmd,int cchCmd)
+{
+  WCHAR tchModule[MAX_PATH];
+  GetModuleFileName(NULL,tchModule,COUNTOF(tchModule));
+  wnsprintf(lpCmd,cchCmd,L"\"%s\" /z",tchModule);
+}
+
+// TRUE if Windows Notepad is replaced by this program file
+static BOOL IsNotepadReplaced()
+{
+  WCHAR tchCmd[MAX_PATH+16];
+  WCHAR tchValue[MAX_PATH+64] = L"";
+  DWORD cb = sizeof(tchValue) - sizeof(WCHAR);
+  DWORD dwType = 0;
+  HKEY  hKey;
+  LONG  lr;
+
+  if (RegOpenKeyEx(HKEY_LOCAL_MACHINE,wchNotepadIFEO,0,KEY_QUERY_VALUE,&hKey) != ERROR_SUCCESS)
+    return FALSE;
+  lr = RegQueryValueEx(hKey,L"Debugger",NULL,&dwType,(LPBYTE)tchValue,&cb);
+  RegCloseKey(hKey);
+  if (lr != ERROR_SUCCESS || dwType != REG_SZ)
+    return FALSE;
+
+  GetNotepadReplacementCmd(tchCmd,COUNTOF(tchCmd));
+  return (lstrcmpi(tchValue,tchCmd) == 0);
+}
+
+// Only an administrator can write the value, so this is left to reg.exe,
+// started with a request for elevation. FALSE if the user did not allow it.
+static BOOL SetNotepadReplacement(BOOL bSet)
+{
+  WCHAR tchReg[MAX_PATH];
+  WCHAR tchCmd[MAX_PATH+16];
+  WCHAR tchParam[2*MAX_PATH+256];
+  SHELLEXECUTEINFO sei;
+
+  GetSystemDirectory(tchReg,COUNTOF(tchReg));
+  PathAppend(tchReg,L"reg.exe");
+
+  if (bSet) {
+    WCHAR tchModule[MAX_PATH];
+    GetModuleFileName(NULL,tchModule,COUNTOF(tchModule));
+    GetNotepadReplacementCmd(tchCmd,COUNTOF(tchCmd));
+    wnsprintf(tchParam,COUNTOF(tchParam),
+      L"add \"HKLM\\%s\" /v Debugger /t REG_SZ /d \"\\\"%s\\\" /z\" /f",wchNotepadIFEO,tchModule);
+  }
+  else
+    wnsprintf(tchParam,COUNTOF(tchParam),
+      L"delete \"HKLM\\%s\" /v Debugger /f",wchNotepadIFEO);
+
+  ZeroMemory(&sei,sizeof(SHELLEXECUTEINFO));
+  sei.cbSize = sizeof(SHELLEXECUTEINFO);
+  sei.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI;
+  sei.hwnd = hwndMain;
+  sei.lpVerb = L"runas";
+  sei.lpFile = tchReg;
+  sei.lpParameters = tchParam;
+  sei.nShow = SW_HIDE;
+
+  if (!ShellExecuteEx(&sei))
+    return FALSE;
+  if (sei.hProcess) {
+    WaitForSingleObject(sei.hProcess,15000);
+    CloseHandle(sei.hProcess);
+  }
+  return TRUE;
+}
+
+
+//=============================================================================
+//
 //  MsgInitMenu() - Handles WM_INITMENU
 //
 //
@@ -2171,9 +2251,11 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
     i = IDM_VIEW_TBICONS_MEDIUM;
   else if (iToolbarIconSize == 32)
     i = IDM_VIEW_TBICONS_LARGE;
+  else if (iToolbarIconSize == 42)
+    i = IDM_VIEW_TBICONS_XLARGE;
   else
     i = IDM_VIEW_TBICONS_AUTO;
-  CheckMenuRadioItem(hmenu,IDM_VIEW_TBICONS_AUTO,IDM_VIEW_TBICONS_LARGE,i,MF_BYCOMMAND);
+  CheckMenuRadioItem(hmenu,IDM_VIEW_TBICONS_AUTO,IDM_VIEW_TBICONS_XLARGE,i,MF_BYCOMMAND);
 
   i = (int)SendMessage(hwndEdit,SCI_GETLEXER,0,0);
   //EnableCmd(hmenu,IDM_VIEW_AUTOCLOSETAGS,(i == SCLEX_HTML || i == SCLEX_XML));
@@ -2231,6 +2313,7 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
     !(IniGetInt(L"Suppressed Messages",L"MsgFindWrap1",0) == 1 &&
       IniGetInt(L"Suppressed Messages",L"MsgFindWrap2",0) == 1));
   EnableCmd(hmenu,IDM_VIEW_ASKFINDWRAP,i);
+  CheckCmd(hmenu,IDM_VIEW_REPLACENOTEPAD,IsNotepadReplaced());
   EnableCmd(hmenu,IDM_VIEW_SAVESETTINGS,i);
 
   i = (lstrlen(szIniFile) > 0 || lstrlen(szIniFile2) > 0);
@@ -3786,8 +3869,9 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
     case IDM_VIEW_TBICONS_SMALL:
     case IDM_VIEW_TBICONS_MEDIUM:
     case IDM_VIEW_TBICONS_LARGE:
+    case IDM_VIEW_TBICONS_XLARGE:
       {
-        static const int aSize[] = { 0, 16, 24, 32 };
+        static const int aSize[] = { 0, 16, 24, 32, 42 };
         int iSize = aSize[LOWORD(wParam) - IDM_VIEW_TBICONS_AUTO];
         if (iSize != iToolbarIconSize) {
           iToolbarIconSize = iSize;
@@ -3929,6 +4013,20 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case IDM_VIEW_NOSAVEFINDREPL:
       bSaveFindReplace = (bSaveFindReplace) ? FALSE : TRUE;
+      break;
+
+
+    case IDM_VIEW_REPLACENOTEPAD:
+      {
+        BOOL bSet = !IsNotepadReplaced();
+        WCHAR tchModule[MAX_PATH];
+        GetModuleFileName(NULL,tchModule,COUNTOF(tchModule));
+        if (MsgBox(MBOKCANCEL,(bSet) ? IDS_NPREPLACE_SET : IDS_NPREPLACE_UNSET,tchModule) == IDOK) {
+          // Nothing is said if the request for administrator rights was declined
+          if (SetNotepadReplacement(bSet) && IsNotepadReplaced() != bSet)
+            MsgBox(MBWARN,IDS_NPREPLACE_FAIL);
+        }
+      }
       break;
 
 
@@ -5365,7 +5463,7 @@ void LoadSettings()
   if (bShowToolbar) bShowToolbar = 1;
 
   iToolbarIconSize = IniSectionGetInt(pIniSection,L"ToolbarIconSize",0);
-  if (iToolbarIconSize != 16 && iToolbarIconSize != 24 && iToolbarIconSize != 32)
+  if (iToolbarIconSize != 16 && iToolbarIconSize != 24 && iToolbarIconSize != 32 && iToolbarIconSize != 42)
     iToolbarIconSize = 0;
 
   bShowStatusbar = IniSectionGetInt(pIniSection,L"ShowStatusbar",1);

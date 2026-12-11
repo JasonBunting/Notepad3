@@ -970,6 +970,26 @@ EDITLEXER lexPS = { SCLEX_POWERSHELL, 63021, L"PowerShell Script", L"ps1; psd1; 
                     { -1, 00000, L"", L"", L"" } } };
 
 
+EDITLEXER lexMD = { SCLEX_MARKDOWN, 63022, L"Markdown", L"md; markdown; mdown; mkd; mkdn; mdwn", L"", &KeyWords_NULL, {
+                    { STYLE_DEFAULT, 63126, L"Default", L"", L"" },
+                    { SCE_MARKDOWN_HEADER1, 63258, L"Heading 1", L"bold; fore:#0A246A", L"" },
+                    { SCE_MARKDOWN_HEADER2, 63259, L"Heading 2", L"bold; fore:#0A246A", L"" },
+                    { SCE_MARKDOWN_HEADER3, 63260, L"Heading 3", L"bold; fore:#0A246A", L"" },
+                    { SCE_MARKDOWN_HEADER4, 63261, L"Heading 4", L"bold; fore:#0A246A", L"" },
+                    { SCE_MARKDOWN_HEADER5, 63262, L"Heading 5", L"bold; fore:#0A246A", L"" },
+                    { SCE_MARKDOWN_HEADER6, 63263, L"Heading 6", L"bold; fore:#0A246A", L"" },
+                    { MULTI_STYLE(SCE_MARKDOWN_STRONG1,SCE_MARKDOWN_STRONG2,0,0), 63264, L"Strong", L"bold", L"" },
+                    { MULTI_STYLE(SCE_MARKDOWN_EM1,SCE_MARKDOWN_EM2,0,0), 63265, L"Emphasis", L"italic", L"" },
+                    { MULTI_STYLE(SCE_MARKDOWN_CODE,SCE_MARKDOWN_CODE2,0,0), 63266, L"Inline Code", L"fore:#A46000; back:#F2F2F2", L"" },
+                    { SCE_MARKDOWN_CODEBK, 63267, L"Code Block", L"fore:#A46000; back:#F2F2F2; eolfilled", L"" },
+                    { SCE_MARKDOWN_BLOCKQUOTE, 63268, L"Block Quote", L"bold; fore:#008000", L"" },
+                    { MULTI_STYLE(SCE_MARKDOWN_ULIST_ITEM,SCE_MARKDOWN_OLIST_ITEM,0,0), 63269, L"List Marker", L"bold; fore:#804000", L"" },
+                    { SCE_MARKDOWN_LINK, 63270, L"Link", L"fore:#0066CC", L"" },
+                    { SCE_MARKDOWN_HRULE, 63271, L"Horizontal Rule", L"bold; fore:#646464", L"" },
+                    { SCE_MARKDOWN_STRIKEOUT, 63272, L"Strikeout", L"fore:#808080", L"" },
+                    { -1, 00000, L"", L"", L"" } } };
+
+
 // This array holds all the lexers...
 PEDITLEXER pLexArray[NUMLEXERS] =
 {
@@ -994,7 +1014,8 @@ PEDITLEXER pLexArray[NUMLEXERS] =
   &lexCONF,
   &lexPS,
   &lexBAT,
-  &lexDIFF
+  &lexDIFF,
+  &lexMD
 };
 
 
