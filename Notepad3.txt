@@ -83,7 +83,10 @@ Markdown Preview
   its own mode, kept across restarts. Ctrl+mouse wheel over the preview
   changes its text size. A file named Notepad3.css next to the ini-file
   is applied after the built-in stylesheet. Images are shown from local
-  files only; scripts never run.
+  files. Images on the web are downloaded only from the sites listed
+  in PreviewImageHosts in the [Settings2] section; for other sites the
+  alt text is shown and a bar at the top of the preview offers to add
+  them. Scripts never run.
 
 
 Settings File
@@ -628,6 +631,10 @@ Open Tabs and Unsaved Text
   SessionSaveDelay=3000          ms without typing before text is written
   SessionLargeFileMB=50          Larger documents are written less often
   SessionLargeFileDelay=60000    ms before changes to them are written
+  PreviewImageHosts=             Sites whose images the Markdown preview
+                                 may download, separated by spaces. An
+                                 entry includes its subdomains; * is
+                                 every site
 
 
 Keyboard Shortcuts for Notepad3
