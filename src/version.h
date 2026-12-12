@@ -19,9 +19,9 @@
 ******************************************************************************/
 
 
-#define VERSION_FILEVERSION_NUM      1,0,0,0
-#define VERSION_FILEVERSION_SHORT    L"1.0.0"
-#define VERSION_FILEVERSION_LONG     L"Notepad3 1.0.0"
+#define VERSION_FILEVERSION_NUM      1,0,1,0
+#define VERSION_FILEVERSION_SHORT    L"1.0.1"
+#define VERSION_FILEVERSION_LONG     L"Notepad3 1.0.1"
 #define VERSION_LEGALCOPYRIGHT_SHORT L"Notepad2 Copyright © 2004-2011 Florian Balmer"
 #define VERSION_LEGALCOPYRIGHT_LONG  L"Based on Notepad2 4.2.25, © Florian Balmer 2004-2011"
 #ifdef _M_AMD64

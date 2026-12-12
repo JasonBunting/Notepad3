@@ -21,9 +21,11 @@
 #include <d2d1.h>
 #include <dwrite.h>
 #include <wincodec.h>
+#include <winhttp.h>
 #include <string>
 #include <vector>
 #include <map>
+#include <set>
 #include <unordered_map>
 #include <memory>
 #include <algorithm>
@@ -62,7 +64,15 @@ extern RECT rcEdit;
 #define PREVIEW_CLASS   L"Notepad3Preview"
 #define WM_PREVIEW_UPDATE (WM_APP + 0x50)   // re-arrange after a mode change
 #define WM_PREVIEW_RENDER (WM_APP + 0x51)   // parse again
+#define WM_PREVIEW_IMAGE  (WM_APP + 0x52)   // a web image arrived, lParam is the WebJob
 #define IDT_PREVIEW_TEXT  1
+#define IDT_PREVIEW_IMAGES 2
+
+// Commands of the bar for web images, sent to the preview window
+#define IDM_PV_ALLOW      0x7100    // + index of the site, up to PV_MAXSITES
+#define PV_MAXSITES       32
+#define IDM_PV_ALLOWALL   0x7180
+#define IDM_PV_HIDE       0x7181
 
 // Test hooks: properties of the preview window, read by the test scripts
 #define PROP_RENDERS  L"Notepad3PreviewRenders"   // number of times the text was parsed
@@ -71,6 +81,9 @@ extern RECT rcEdit;
 #define PROP_SCROLL   L"Notepad3PreviewScroll"    // scroll position in pixels
 #define PROP_PAINTMS  L"Notepad3PreviewPaintMs"   // time of the last paint, ms
 #define PROP_PARSEMS  L"Notepad3PreviewParseMs"   // of PROP_MS: Markdown to HTML and parsing the HTML
+#define PROP_BLOCKED  L"Notepad3PreviewBlocked"   // number of sites whose images are not shown
+#define PROP_BAR      L"Notepad3PreviewBar"       // height of the bar for web images in pixels
+#define PROP_WEBIMGS  L"Notepad3PreviewWebImages" // number of web images downloaded and decoded
 
 
 //=============================================================================
@@ -206,6 +219,27 @@ struct PreviewImage {
   FILETIME ft;
 };
 
+// Images on the web, by URL. They are kept while the program runs.
+struct WebImage {
+  int   state;          // 0 loading, 1 loaded, 2 failed
+  DWORD dwTick;         // of the failure
+  PreviewImage img;
+};
+
+struct WebJob {
+  std::string  url;     // the key in webImages
+  std::wstring wurl;
+  std::vector<BYTE> data;
+};
+
+static std::map<std::string,WebImage> webImages;
+static std::vector<std::string> vAllowed;          // sites whose images are downloaded, lower case
+static std::vector<std::string> vSessionAllowed;   // those that could not be written to the settings file
+static std::vector<std::string> vBlocked;          // sites of the shown document that are not allowed
+static std::set<const DOCUMENT*> setBarHidden;     // tabs whose bar was dismissed
+static size_t cbWeb = 0;                           // decoded size of webImages
+static int    cWebLoaded = 0;
+
 class PreviewContainer : public litehtml::document_container
 {
 public:
@@ -215,6 +249,7 @@ public:
   IDWriteFontCollection *pFonts = NULL;
   ID2D1DCRenderTarget  *pRT = NULL;
   ID2D1SolidColorBrush *pBrush = NULL;
+  IDWriteTextFormat    *pBarFormat = NULL;
 
   const DOCUMENT *pDoc = NULL;     // the tab whose text is shown
   litehtml::document::ptr doc;
@@ -229,6 +264,8 @@ public:
   void ClearImages();
   std::wstring ResolvePath(const char *src);
   PreviewImage *GetImage(const char *src);
+  PreviewImage *GetWebImage(const std::string &url);
+  void Decode(IWICBitmapDecoder *pDecoder,PreviewImage &img);
   ID2D1SolidColorBrush *Brush(const litehtml::web_color &c);
   void FillRoundRect(const litehtml::position &pos,const litehtml::border_radiuses &r);
   std::wstring FindFamily(const std::string &list);
@@ -307,6 +344,11 @@ void PreviewContainer::ReleaseTarget()
     if (i.second.pBitmap) {
       i.second.pBitmap->Release();
       i.second.pBitmap = NULL;
+    }
+  for (auto &i : webImages)
+    if (i.second.img.pBitmap) {
+      i.second.img.pBitmap->Release();
+      i.second.img.pBitmap = NULL;
     }
   if (pBrush) { pBrush->Release(); pBrush = NULL; }
   if (pRT) { pRT->Release(); pRT = NULL; }
@@ -581,9 +623,243 @@ void PreviewContainer::del_clip()
 }
 
 
+//  Web images -----------------------------------------------------------------
+//
+//  An image on the web is downloaded only if its site is listed in
+//  [Settings2] PreviewImageHosts of the settings file. An entry also stands
+//  for its subdomains, and * for every site. For other sites the alt text is
+//  shown, and a bar at the top of the preview offers to add them to the list.
+//  Downloads run on worker threads, without cookies or credentials.
+
+#define WEB_MAXBYTES   (16*1024*1024)    // of one download
+#define WEB_MAXCACHE   (192*1024*1024)   // decoded, then the cache is emptied
+#define WEB_RETRY      60000             // ms until a failed download is tried again
+
+static void LoadAllowedHosts()
+{
+  WCHAR tch[4096] = L"";
+  vAllowed = vSessionAllowed;
+  if (lstrlen(szIniFile))
+    GetPrivateProfileStringW(L"Settings2",L"PreviewImageHosts",L"",tch,COUNTOF(tch),szIniFile);
+  CharLowerW(tch);
+  std::string s = WideToUtf8(tch,lstrlen(tch));
+  size_t i = 0;
+  while (i < s.size()) {
+    size_t j = s.find_first_of(" ,;\t",i);
+    if (j == std::string::npos)
+      j = s.size();
+    if (j > i) {
+      std::string h = s.substr(i,j - i);
+      if (std::find(vAllowed.begin(),vAllowed.end(),h) == vAllowed.end())
+        vAllowed.push_back(h);
+    }
+    i = j + 1;
+  }
+}
+
+static bool IsHostAllowed(const std::string &host)
+{
+  for (const std::string &e : vAllowed) {
+    if (e == "*" || e == host)
+      return true;
+    if (host.size() > e.size() && host[host.size() - e.size() - 1] == '.' &&
+        host.compare(host.size() - e.size(),e.size(),e) == 0)
+      return true;
+  }
+  return false;
+}
+
+// Adds a site to the list in the settings file; without one, until the program ends
+static void AllowHost(const std::string &host)
+{
+  LoadAllowedHosts();
+  if (std::find(vAllowed.begin(),vAllowed.end(),host) != vAllowed.end())
+    return;
+  bool bSaved = false;
+  if (lstrlen(szIniFile)) {
+    WCHAR tch[4096] = L"";
+    GetPrivateProfileStringW(L"Settings2",L"PreviewImageHosts",L"",tch,COUNTOF(tch) - 300,szIniFile);
+    StrTrimW(tch,L" \t");
+    std::wstring w = tch;
+    if (!w.empty())
+      w += L" ";
+    w += Utf8ToWide(host.c_str());
+    bSaved = WritePrivateProfileStringW(L"Settings2",L"PreviewImageHosts",w.c_str(),szIniFile) != 0;
+  }
+  if (!bSaved)
+    vSessionAllowed.push_back(host);
+  LoadAllowedHosts();
+}
+
+// The URL of an image on the web, or nothing
+static std::string WebUrl(const char *src)
+{
+  if (!src)
+    return std::string();
+  if (StartsWithI(src,"http://") || StartsWithI(src,"https://"))
+    return src;
+  if (StartsWithI(src,"//"))
+    return std::string("https:") + src;
+  return std::string();
+}
+
+static std::string HostOf(const std::wstring &wurl)
+{
+  URL_COMPONENTS uc;
+  WCHAR tchHost[256] = L"";
+  ZeroMemory(&uc,sizeof(uc));
+  uc.dwStructSize = sizeof(uc);
+  uc.lpszHostName = tchHost;
+  uc.dwHostNameLength = COUNTOF(tchHost);
+  if (!WinHttpCrackUrl(wurl.c_str(),0,0,&uc))
+    return std::string();
+  CharLowerW(tchHost);
+  return WideToUtf8(tchHost,lstrlen(tchHost));
+}
+
+static DWORD WINAPI WebThread(LPVOID pv)
+{
+  WebJob *job = (WebJob*)pv;
+  bool ok = false;
+  URL_COMPONENTS uc;
+  WCHAR tchHost[256] = L"";
+  ZeroMemory(&uc,sizeof(uc));
+  uc.dwStructSize = sizeof(uc);
+  uc.lpszHostName = tchHost;
+  uc.dwHostNameLength = COUNTOF(tchHost);
+  uc.dwUrlPathLength = (DWORD)-1;    // a pointer into the URL: the path and the query
+  if (WinHttpCrackUrl(job->wurl.c_str(),0,0,&uc)) {
+    HINTERNET hSession = WinHttpOpen(L"Notepad3",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0);
+    if (!hSession)
+      hSession = WinHttpOpen(L"Notepad3",WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0);
+    if (hSession) {
+      WinHttpSetTimeouts(hSession,10000,10000,15000,15000);
+      HINTERNET hConnect = WinHttpConnect(hSession,tchHost,uc.nPort,0);
+      HINTERNET hRequest = hConnect ? WinHttpOpenRequest(hConnect,L"GET",
+        (uc.lpszUrlPath && *uc.lpszUrlPath) ? uc.lpszUrlPath : L"/",NULL,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,
+        (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0) : NULL;
+      if (hRequest) {
+        DWORD dw = WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION;
+        WinHttpSetOption(hRequest,WINHTTP_OPTION_DISABLE_FEATURE,&dw,sizeof(dw));
+        DWORD dwStatus = 0, cb = sizeof(dwStatus);
+        if (WinHttpSendRequest(hRequest,WINHTTP_NO_ADDITIONAL_HEADERS,0,WINHTTP_NO_REQUEST_DATA,0,0,0) &&
+            WinHttpReceiveResponse(hRequest,NULL) &&
+            WinHttpQueryHeaders(hRequest,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,WINHTTP_HEADER_NAME_BY_INDEX,&dwStatus,&cb,WINHTTP_NO_HEADER_INDEX) &&
+            dwStatus == 200) {
+          std::vector<BYTE> buf(32768);
+          ok = true;
+          for (;;) {
+            DWORD n = 0;
+            if (!WinHttpReadData(hRequest,buf.data(),(DWORD)buf.size(),&n) || job->data.size() + n > WEB_MAXBYTES) {
+              ok = false;
+              break;
+            }
+            if (!n)
+              break;
+            job->data.insert(job->data.end(),buf.begin(),buf.begin() + n);
+          }
+        }
+        WinHttpCloseHandle(hRequest);
+      }
+      if (hConnect) WinHttpCloseHandle(hConnect);
+      WinHttpCloseHandle(hSession);
+    }
+  }
+  if (!ok)
+    job->data.clear();
+  if (!hwndPreview || !PostMessage(hwndPreview,WM_PREVIEW_IMAGE,0,(LPARAM)job))
+    delete job;
+  return 0;
+}
+
+// The image if it has arrived. Otherwise starts the download if the site is
+// allowed, or notes the site for the bar.
+PreviewImage *PreviewContainer::GetWebImage(const std::string &url)
+{
+  auto it = webImages.find(url);
+  if (it != webImages.end()) {
+    if (it->second.state == 1)
+      return &it->second.img;
+    if (it->second.state == 0 || GetTickCount() - it->second.dwTick < WEB_RETRY)
+      return NULL;
+    webImages.erase(it);
+  }
+
+  std::wstring wurl = Utf8ToWide(url.c_str());
+  size_t f = wurl.find(L'#');
+  if (f != std::wstring::npos)
+    wurl.erase(f);
+  std::string host = HostOf(wurl);
+  if (host.empty())
+    return NULL;
+  if (!IsHostAllowed(host)) {
+    if (std::find(vBlocked.begin(),vBlocked.end(),host) == vBlocked.end())
+      vBlocked.push_back(host);
+    return NULL;
+  }
+
+  WebImage wi = { 0,0,{ NULL,NULL,0,0,{ 0,0 } } };
+  WebJob *job = new WebJob;
+  job->url = url;
+  job->wurl = wurl;
+  if (!QueueUserWorkItem(WebThread,job,WT_EXECUTELONGFUNCTION)) {
+    delete job;
+    wi.state = 2;
+    wi.dwTick = GetTickCount();
+  }
+  webImages[url] = wi;
+  return NULL;
+}
+
+// A download ended, on the window's thread. Returns true if there is an image to show.
+static bool WebImageArrived(WebJob *job)
+{
+  bool bLoaded = false;
+  auto it = webImages.find(job->url);
+  if (it != webImages.end() && it->second.state == 0) {
+    WebImage &wi = it->second;
+    wi.state = 2;
+    wi.dwTick = GetTickCount();
+    if (!job->data.empty() && pc.pWIC) {
+      IStream *pStream = SHCreateMemStream(job->data.data(),(UINT)job->data.size());
+      IWICBitmapDecoder *pDecoder = NULL;
+      if (pStream && SUCCEEDED(pc.pWIC->CreateDecoderFromStream(pStream,NULL,WICDecodeMetadataCacheOnLoad,&pDecoder)))
+        pc.Decode(pDecoder,wi.img);
+      if (pDecoder) pDecoder->Release();
+      if (pStream) pStream->Release();
+      if (wi.img.pSource) {
+        wi.state = 1;
+        cbWeb += (size_t)wi.img.cx * wi.img.cy * 4;
+        cWebLoaded++;
+        bLoaded = true;
+      }
+    }
+  }
+  delete job;
+  return bLoaded;
+}
+
+// Empties the cache when it has grown large. Downloads under way are kept.
+static void TrimWebImages()
+{
+  if (cbWeb <= WEB_MAXCACHE)
+    return;
+  for (auto it = webImages.begin(); it != webImages.end(); ) {
+    if (it->second.state == 0) {
+      ++it;
+      continue;
+    }
+    if (it->second.img.pBitmap) it->second.img.pBitmap->Release();
+    if (it->second.img.pSource) it->second.img.pSource->Release();
+    it = webImages.erase(it);
+  }
+  cbWeb = 0;
+}
+
+
 //  Images ---------------------------------------------------------------------
 
-// Local files only: relative to the document's folder, absolute, or file: URLs
+// Local files: relative to the document's folder, absolute, or file: URLs
 std::wstring PreviewContainer::ResolvePath(const char *src)
 {
   if (!src || !*src)
@@ -631,8 +907,30 @@ std::wstring PreviewContainer::ResolvePath(const char *src)
   return tch;
 }
 
+// Decodes the first frame now, the source may change or go away
+void PreviewContainer::Decode(IWICBitmapDecoder *pDecoder,PreviewImage &img)
+{
+  IWICBitmapFrameDecode *pFrame = NULL;
+  IWICFormatConverter *pConv = NULL;
+  if (SUCCEEDED(pDecoder->GetFrame(0,&pFrame)) &&
+      SUCCEEDED(pWIC->CreateFormatConverter(&pConv)) &&
+      SUCCEEDED(pConv->Initialize(pFrame,GUID_WICPixelFormat32bppPBGRA,WICBitmapDitherTypeNone,NULL,0.f,WICBitmapPaletteTypeMedianCut))) {
+    IWICBitmap *pBitmap = NULL;
+    if (SUCCEEDED(pWIC->CreateBitmapFromSource(pConv,WICBitmapCacheOnLoad,&pBitmap))) {
+      img.pSource = pBitmap;
+      pBitmap->GetSize(&img.cx,&img.cy);
+    }
+  }
+  if (pConv) pConv->Release();
+  if (pFrame) pFrame->Release();
+}
+
 PreviewImage *PreviewContainer::GetImage(const char *src)
 {
+  std::string url = WebUrl(src);
+  if (!url.empty())
+    return GetWebImage(url);
+
   std::wstring path = ResolvePath(src);
   if (path.empty())
     return NULL;
@@ -652,22 +950,8 @@ PreviewImage *PreviewContainer::GetImage(const char *src)
 
   PreviewImage img = { NULL,NULL,0,0,fad.ftLastWriteTime };
   IWICBitmapDecoder *pDecoder = NULL;
-  IWICBitmapFrameDecode *pFrame = NULL;
-  IWICFormatConverter *pConv = NULL;
-  if (pWIC &&
-      SUCCEEDED(pWIC->CreateDecoderFromFilename(path.c_str(),NULL,GENERIC_READ,WICDecodeMetadataCacheOnLoad,&pDecoder)) &&
-      SUCCEEDED(pDecoder->GetFrame(0,&pFrame)) &&
-      SUCCEEDED(pWIC->CreateFormatConverter(&pConv)) &&
-      SUCCEEDED(pConv->Initialize(pFrame,GUID_WICPixelFormat32bppPBGRA,WICBitmapDitherTypeNone,NULL,0.f,WICBitmapPaletteTypeMedianCut))) {
-    // Decode now, the file may change or go away
-    IWICBitmap *pBitmap = NULL;
-    if (SUCCEEDED(pWIC->CreateBitmapFromSource(pConv,WICBitmapCacheOnLoad,&pBitmap))) {
-      img.pSource = pBitmap;
-      pBitmap->GetSize(&img.cx,&img.cy);
-    }
-  }
-  if (pConv) pConv->Release();
-  if (pFrame) pFrame->Release();
+  if (pWIC && SUCCEEDED(pWIC->CreateDecoderFromFilename(path.c_str(),NULL,GENERIC_READ,WICDecodeMetadataCacheOnLoad,&pDecoder)))
+    Decode(pDecoder,img);
   if (pDecoder) pDecoder->Release();
   return &(images[path] = img);
 }
@@ -790,12 +1074,62 @@ static float CurrentScale()
   return GetDpi() / 96.f * iPreviewZoom / 100.f;
 }
 
+// The bar for web images that are not shown, at the top of the preview
+static int BarHeight()
+{
+  return (!vBlocked.empty() && pShown && !setBarHidden.count(pShown)) ? MulDiv(30,GetDpi(),96) : 0;
+}
+
+// Height of the part that shows the document
+static int ViewHeight()
+{
+  RECT rc;
+  GetClientRect(hwndPreview,&rc);
+  return std::max((int)rc.bottom - BarHeight(),0);
+}
+
+static std::wstring BarText()
+{
+  if (vBlocked.empty())
+    return std::wstring();
+  std::wstring w = L"Web images from " + Utf8ToWide(vBlocked[0].c_str());
+  if (vBlocked.size() == 2)
+    w += L" and 1 other site";
+  else if (vBlocked.size() > 2)
+    w += L" and " + std::to_wstring(vBlocked.size() - 1) + L" other sites";
+  w += L" are not shown. Click here to allow them.";
+  return w;
+}
+
+static void BarMenu(HWND hwnd)
+{
+  HMENU hmenu = CreatePopupMenu();
+  size_t c = std::min(vBlocked.size(),(size_t)PV_MAXSITES);
+  for (size_t i = 0; i < c; i++)
+    AppendMenuW(hmenu,MF_STRING,IDM_PV_ALLOW + i,(L"Always show images from " + Utf8ToWide(vBlocked[i].c_str())).c_str());
+  if (c > 1)
+    AppendMenuW(hmenu,MF_STRING,IDM_PV_ALLOWALL,L"Always show images from all of these sites");
+  AppendMenuW(hmenu,MF_SEPARATOR,0,NULL);
+  AppendMenuW(hmenu,MF_STRING,IDM_PV_HIDE,L"Hide this message for this tab");
+  POINT pt;
+  GetCursorPos(&pt);
+  POINT ptBar = { 0,BarHeight() };
+  ClientToScreen(hwnd,&ptBar);
+  int id = (int)TrackPopupMenu(hmenu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_LEFTALIGN|TPM_TOPALIGN,pt.x,ptBar.y,0,hwnd,NULL);
+  DestroyMenu(hmenu);
+  if (id)
+    SendMessage(hwnd,WM_COMMAND,id,0);
+}
+
 static void SetProps()
 {
   SetProp(hwndPreview,PROP_RENDERS,(HANDLE)(INT_PTR)cRenders);
   SetProp(hwndPreview,PROP_MS,(HANDLE)(INT_PTR)dwLastRender);
   SetProp(hwndPreview,PROP_HEIGHT,(HANDLE)(INT_PTR)(pc.doc ? (int)(pc.doc->height() * fScale) : 0));
   SetProp(hwndPreview,PROP_SCROLL,(HANDLE)(INT_PTR)iScroll);
+  SetProp(hwndPreview,PROP_BLOCKED,(HANDLE)(INT_PTR)vBlocked.size());
+  SetProp(hwndPreview,PROP_BAR,(HANDLE)(INT_PTR)BarHeight());
+  SetProp(hwndPreview,PROP_WEBIMGS,(HANDLE)(INT_PTR)cWebLoaded);
 }
 
 static int ContentHeight()
@@ -805,9 +1139,7 @@ static int ContentHeight()
 
 static void UpdateScrollbar()
 {
-  RECT rc;
-  GetClientRect(hwndPreview,&rc);
-  int cy = rc.bottom;
+  int cy = ViewHeight();
   int h = ContentHeight();
   iScroll = std::max(std::min(iScroll,h - cy),0);
   SCROLLINFO si = { sizeof(si) };
@@ -822,9 +1154,7 @@ static void UpdateScrollbar()
 
 static void ScrollTo(int y)
 {
-  RECT rc;
-  GetClientRect(hwndPreview,&rc);
-  y = std::max(std::min(y,ContentHeight() - (int)rc.bottom),0);
+  y = std::max(std::min(y,ContentHeight() - ViewHeight()),0);
   if (y != iScroll) {
     iScroll = y;
     SetScrollPos(hwndPreview,SB_VERT,iScroll,TRUE);
@@ -845,7 +1175,7 @@ static void Relayout()
   if (fOld != fScale)
     iScroll = (int)(iScroll * fScale / fOld);
   pc.cssWidth = std::max((rc.right - DividerWidth()) / fScale,1.f);
-  pc.cssHeight = std::max(rc.bottom / fScale,1.f);
+  pc.cssHeight = std::max(ViewHeight() / fScale,1.f);
   cxLayout = rc.right;
   if (pc.doc) {
     pc.doc->media_changed();
@@ -924,6 +1254,8 @@ static void Render()
     auto it = mapScroll.find(pCurDoc);
     iScroll = (it != mapScroll.end()) ? it->second : 0;
     pc.ClearImages();
+    TrimWebImages();
+    LoadAllowedHosts();
   }
   pShown = pCurDoc;
   pc.pDoc = pCurDoc;
@@ -945,6 +1277,7 @@ static void Render()
   elPressed = nullptr;
   pc.doc.reset();
   pc.cursor.clear();
+  vBlocked.clear();
   if (cWidths > 400000) {   // no font is in use now
     widthCache.clear();
     cWidths = 0;
@@ -1075,9 +1408,10 @@ static void Paint(HDC hdc)
     pc.pRT->FillRectangle(D2D1::RectF(0,0,cxDivider / s,rc.bottom / s),pc.pBrush);
   }
 
+  int cyBar = (pShown == pCurDoc) ? BarHeight() : 0;
   if (pc.doc && pShown == pCurDoc) {
-    float cssW = (rc.right - cxDivider) / s, cssH = rc.bottom / s;
-    pc.pRT->SetTransform(D2D1::Matrix3x2F::Translation(cxDivider / s,0));
+    float cssW = (rc.right - cxDivider) / s, cssH = (rc.bottom - cyBar) / s;
+    pc.pRT->SetTransform(D2D1::Matrix3x2F::Translation(cxDivider / s,cyBar / s));
     pc.pRT->PushAxisAlignedClip(D2D1::RectF(0,0,cssW,cssH),D2D1_ANTIALIAS_MODE_ALIASED);
     litehtml::position clip(0,0,cssW,cssH);
     pc.cClips = 0;
@@ -1085,6 +1419,33 @@ static void Paint(HDC hdc)
     while (pc.cClips > 0)
       pc.del_clip();
     pc.pRT->PopAxisAlignedClip();
+  }
+
+  if (cyBar) {
+    // In units of 1/96 inch, whatever the zoom of the preview
+    float d = GetDpi() / 96.f;
+    float x0 = cxDivider / d, x1 = rc.right / d, h = cyBar / d;
+    BOOL bDark = DarkMode_IsActive();
+    pc.pRT->SetTransform(D2D1::Matrix3x2F::Scale(d / s,d / s));
+    pc.pBrush->SetColor(ParseHex(bDark ? "#3b3421" : "#fff8c5"));
+    pc.pRT->FillRectangle(D2D1::RectF(x0,0,x1,h),pc.pBrush);
+    pc.pBrush->SetColor(ParseHex(bDark ? "#5c5130" : "#e6d28a"));
+    pc.pRT->FillRectangle(D2D1::RectF(x0,h - 1,x1,h),pc.pBrush);
+    if (!pc.pBarFormat &&
+        SUCCEEDED(pc.pDW->CreateTextFormat(L"Segoe UI",NULL,DWRITE_FONT_WEIGHT_NORMAL,DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,12.f,L"",&pc.pBarFormat))) {
+      DWRITE_TRIMMING trim = { DWRITE_TRIMMING_GRANULARITY_CHARACTER,0,0 };
+      IDWriteInlineObject *pSign = NULL;
+      pc.pBarFormat->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+      pc.pBarFormat->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+      pc.pDW->CreateEllipsisTrimmingSign(pc.pBarFormat,&pSign);
+      pc.pBarFormat->SetTrimming(&trim,pSign);
+      if (pSign) pSign->Release();
+    }
+    if (pc.pBarFormat && x1 - x0 > 24) {
+      std::wstring w = BarText();
+      pc.pBrush->SetColor(ParseHex(bDark ? "#e0e0e0" : "#1f2328"));
+      pc.pRT->DrawTextW(w.c_str(),(UINT32)w.size(),pc.pBarFormat,D2D1::RectF(x0 + 10,0,x1 - 10,h - 1),pc.pBrush,D2D1_DRAW_TEXT_OPTIONS_CLIP);
+    }
   }
 
   if (pc.pRT->EndDraw() == D2DERR_RECREATE_TARGET)
@@ -1099,7 +1460,7 @@ static void Paint(HDC hdc)
 static void ToDoc(int x,int y,float *px,float *py,float *pcx,float *pcy)
 {
   *pcx = (x - DividerWidth()) / fScale;
-  *pcy = y / fScale;
+  *pcy = (y - BarHeight()) / fScale;
   *px = *pcx;
   *py = *pcy + iScroll / fScale;
 }
@@ -1282,7 +1643,7 @@ static LRESULT CALLBACK Preview_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
       {
         RECT rc;
         GetClientRect(hwnd,&rc);
-        int line = (int)(40 * fScale), page = std::max((int)rc.bottom - line,line);
+        int line = (int)(40 * fScale), page = std::max(ViewHeight() - line,line);
         switch (wParam) {
           case VK_UP:    ScrollTo(iScroll - line); return 0;
           case VK_DOWN:  ScrollTo(iScroll + line); return 0;
@@ -1328,7 +1689,10 @@ static LRESULT CALLBACK Preview_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
           return 0;
         }
         bOverDivider = OverDivider(x);
-        pc.cursor = (!bOverDivider && LinkAt(x,y)) ? "pointer" : "";
+        if (!bOverDivider && y < BarHeight())
+          pc.cursor = "pointer";
+        else
+          pc.cursor = (!bOverDivider && LinkAt(x,y)) ? "pointer" : "";
       }
       return 0;
 
@@ -1346,6 +1710,10 @@ static LRESULT CALLBACK Preview_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
         if (OverDivider(x)) {
           bDragging = TRUE;
           SetCapture(hwnd);
+          return 0;
+        }
+        if (y < BarHeight()) {
+          BarMenu(hwnd);
           return 0;
         }
         elPressed = LinkAt(x,y);
@@ -1374,6 +1742,45 @@ static LRESULT CALLBACK Preview_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
       if (wParam == IDT_PREVIEW_TEXT) {
         KillTimer(hwnd,IDT_PREVIEW_TEXT);
         if (bDirty && pShown == pCurDoc)
+          Render();
+      }
+      else if (wParam == IDT_PREVIEW_IMAGES) {
+        KillTimer(hwnd,IDT_PREVIEW_IMAGES);
+        if (pShown == pCurDoc && ModeOf(pCurDoc) != PREVIEW_SOURCE)
+          Render();
+      }
+      return 0;
+
+    case WM_PREVIEW_IMAGE:
+      // Several images may arrive together: parse again once, shortly
+      if (WebImageArrived((WebJob*)lParam))
+        SetTimer(hwnd,IDT_PREVIEW_IMAGES,150,NULL);
+      SetProps();
+      return 0;
+
+    case WM_COMMAND:
+      {
+        UINT id = LOWORD(wParam);
+        if (id >= IDM_PV_ALLOW && id < IDM_PV_ALLOW + PV_MAXSITES) {
+          if (id - IDM_PV_ALLOW >= vBlocked.size())
+            return 0;
+          AllowHost(std::string(vBlocked[id - IDM_PV_ALLOW]));
+        }
+        else if (id == IDM_PV_ALLOWALL) {
+          std::vector<std::string> v = vBlocked;
+          for (const std::string &h : v)
+            AllowHost(h);
+        }
+        else if (id == IDM_PV_HIDE) {
+          if (pShown) {
+            setBarHidden.insert(pShown);
+            Relayout();
+          }
+          return 0;
+        }
+        else
+          break;
+        if (pShown == pCurDoc && ModeOf(pCurDoc) != PREVIEW_SOURCE)
           Render();
       }
       return 0;
@@ -1590,6 +1997,7 @@ void Preview_LexerChanged(DOCUMENT *pDoc)
 void Preview_DocClosed(const DOCUMENT *pDoc)
 {
   mapScroll.erase(pDoc);
+  setBarHidden.erase(pDoc);
   if (pDoc == pShown) {
     pShown = NULL;
     pc.pDoc = NULL;
