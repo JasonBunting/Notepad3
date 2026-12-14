@@ -2292,7 +2292,8 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
   i2 = (int)SendMessage(hwndEdit,SCI_CANPASTE,0,0);
 
   EnableCmd(hmenu,IDM_EDIT_CUT,i /*&& !bReadOnly*/);
-  EnableCmd(hmenu,IDM_EDIT_COPY,i /*&& !bReadOnly*/);
+  // The rendered Markdown has the focus: Copy copies what is selected there
+  EnableCmd(hmenu,IDM_EDIT_COPY,(Preview_HasFocus() ? Preview_CanCopy() : i) /*&& !bReadOnly*/);
   EnableCmd(hmenu,IDM_EDIT_COPYALL,SendMessage(hwndEdit,SCI_GETLENGTH,0,0) /*&& !bReadOnly*/);
   EnableCmd(hmenu,IDM_EDIT_COPYADD,i /*&& !bReadOnly*/);
   EnableCmd(hmenu,IDM_EDIT_PASTE,i2 /*&& !bReadOnly*/);
@@ -3022,6 +3023,10 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
     case IDM_EDIT_COPY:
       if (flagPasteBoard)
         bLastCopyFromMe = TRUE;
+      if (Preview_HasFocus()) {
+        Preview_Copy();
+        break;
+      }
       SendMessage(hwndEdit,SCI_COPY,0,0);
       UpdateToolbar();
       break;
@@ -3095,6 +3100,10 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
 
     case IDM_EDIT_SELECTALL:
+      if (Preview_HasFocus()) {
+        Preview_SelectAll();
+        break;
+      }
       SendMessage(hwndEdit,SCI_SELECTALL,0,0);
       //SendMessage(hwndEdit,SCI_SETSEL,0,(LPARAM)-1);
       break;
@@ -4905,6 +4914,10 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
 
     case IDT_EDIT_COPY:
+      if (Preview_HasFocus()) {
+        Preview_Copy();
+        break;
+      }
       if (IsCmdEnabled(hwnd,IDM_EDIT_COPY))
         SendMessage(hwnd,WM_COMMAND,MAKELONG(IDM_EDIT_COPY,1),0);
       else

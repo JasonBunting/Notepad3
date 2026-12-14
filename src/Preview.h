@@ -42,6 +42,10 @@ void Preview_LexerChanged(DOCUMENT*);
 void Preview_DocClosed(const DOCUMENT*);
 void Preview_ApplyColorMode();
 HWND Preview_GetFocusWindow();
+BOOL Preview_HasFocus();
+BOOL Preview_CanCopy();
+void Preview_Copy();
+void Preview_SelectAll();
 void Preview_PreTranslate(MSG*);
 
 

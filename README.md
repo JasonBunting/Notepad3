@@ -131,7 +131,7 @@ Settings > Color Mode chooses Light, Dark or Follow Windows, which uses the app 
 View > Markdown Preview shows a Markdown tab rendered, the way GitHub shows it. Each tab has its own mode:
 
 1. **Source Only**, the default: the editor alone, as before.
-2. **Side by Side**: the editor on the left, the rendered document on the right. Drag the divider between them to change the split. The editor keeps the focus.
+2. **Side by Side**: the editor on the left, the rendered document on the right. Drag the divider between them to change the split. The editor keeps the focus until you click in the rendered document.
 3. **Rendered Only**: the rendered document alone. It takes the focus and scrolls with the arrow keys, Page Up, Page Down, Home and End.
 
 Ctrl+Shift+F12 (View > Markdown Preview > Next Mode) moves to the next mode. The submenu is available only in tabs using the Markdown scheme; changing a tab to another scheme returns it to Source Only. The toolbar, tab strip, Find All panel and status bar stay where they are in every mode.
@@ -141,9 +141,10 @@ Ctrl+Shift+F12 (View > Markdown Preview > Next Mode) moves to the next mode. The
 - It uses GitHub's Markdown: tables, ~~strikeout~~, task lists, footnotes, > [!NOTE] admonitions and plain web addresses as links. HTML in the document is shown; scripts never run. A `` `mermaid `` block is shown as ordinary code.
 - The look follows the colour mode, light or dark. To change it, put a stylesheet named Notepad3.css beside the settings file in use; it's applied after the built-in one, and read again on every update. For example .markdown-body { font-size: 18px; }.
 - Images are shown from local files, relative to the document's folder (absolute paths in a new, unsaved tab). Images on the web are downloaded only from sites you have approved. For any other site the alt text is shown, and a bar at the top of the preview names the sites; click it to always show images from a site, or to hide the bar for that tab. Approved sites are kept in the settings file as `PreviewImageHosts` in `[Settings2]`, separated by spaces, and can be edited there: an entry includes its subdomains (`github.com` covers `raw.github.com`), and `*` allows every site. Without a settings file an approval lasts until Notepad3 closes. Downloads run in the background, send no cookies, and are kept in memory until Notepad3 closes; an image of up to 16 MB in a format Windows can decode is shown (PNG, JPEG, GIF, BMP, TIFF, ICO; not SVG).
+- Text in the rendered document can be selected and copied: drag over it (holding the mouse above or below the pane scrolls), double-click a word, Shift+click to extend, Ctrl+A for everything. Ctrl+C, Ctrl+Insert, Edit > Copy and the right-click menu copy it as plain text in reading order: paragraphs and headings separated by a blank line, list items and table rows by a line break, table cells by a tab, code blocks as shown. List bullets and numbers, images and formatting are not copied. While the rendered document has the focus, Copy and Select All apply to it; click in the editor to use them there again. A change to the text clears the selection.
 - Clicking a web or mailto: link opens it with the program Windows uses for it; a #heading link scrolls to that heading. Other links do nothing.
 - The preview never changes the text, encoding or line endings of the document.
-- Not included: selecting or copying text in the rendered view, scrolling the editor and preview together, Mermaid or other diagrams, syntax colouring in code blocks, SVG images, and printing or exporting the rendered view.
+- Not included: copying the rendered view with its formatting, finding text in it, scrolling the editor and preview together, Mermaid or other diagrams, syntax colouring in code blocks, SVG images, and printing or exporting the rendered view.
 - The Markdown is converted by md4c and laid out by litehtml (see Credits), drawn with Direct2D and DirectWrite; both libraries are built into the executable.
 
 ### Saving with administrator rights

@@ -84,6 +84,7 @@ extern RECT rcEdit;
 #define PROP_BLOCKED  L"Notepad3PreviewBlocked"   // number of sites whose images are not shown
 #define PROP_BAR      L"Notepad3PreviewBar"       // height of the bar for web images in pixels
 #define PROP_WEBIMGS  L"Notepad3PreviewWebImages" // number of web images downloaded and decoded
+#define PROP_SELLEN   L"Notepad3PreviewSelection"  // number of characters selected
 
 
 //=============================================================================
@@ -1164,6 +1165,9 @@ static void ScrollTo(int y)
 }
 
 static void PrepareFastDraw();
+static void SelInvalidateRuns();
+static void SelReset();
+static void PaintSelection(float yOffset,float cssH);
 
 // Lays the parsed document out for the current width and zoom
 static void Relayout()
@@ -1181,6 +1185,7 @@ static void Relayout()
     pc.doc->media_changed();
     pc.doc->render(pc.cssWidth);
   }
+  SelInvalidateRuns();
   PrepareFastDraw();
   UpdateScrollbar();
   InvalidateRect(hwndPreview,NULL,FALSE);
@@ -1275,6 +1280,7 @@ static void Render()
   riHtml = riBody = riArticle = nullptr;
   bFastDraw = FALSE;
   elPressed = nullptr;
+  SelReset();
   pc.doc.reset();
   pc.cursor.clear();
   vBlocked.clear();
@@ -1418,6 +1424,7 @@ static void Paint(HDC hdc)
     DrawDoc((litehtml::uint_ptr)pc.pRT,0,-iScroll / s,&clip);
     while (pc.cClips > 0)
       pc.del_clip();
+    PaintSelection(-iScroll / s,cssH);
     pc.pRT->PopAxisAlignedClip();
   }
 
@@ -1502,6 +1509,409 @@ static litehtml::element::ptr LinkAt(int x,int y)
   float dx, dy, cx, cy;
   ToDoc(x,y,&dx,&dy,&cx,&cy);
   return LinkOf(HitTest(dx,dy,cx,cy));
+}
+
+
+//  Selection ------------------------------------------------------------------
+//
+//  litehtml lays out the text but knows nothing of selecting it. The words and
+//  spaces it has placed are collected in reading order (the order of the
+//  document) into one string, selText, with line breaks and tabs between
+//  blocks and table cells. Each word or space that is shown is a run with its
+//  place in that string and its box in document coordinates (CSS pixels).
+//  A selection is a range of selText, from the anchor to the caret.
+//  The runs are collected when they are first needed after a layout.
+
+struct SelRun {
+  size_t start, len;           // in selText
+  float  x, y, cx, cy;         // the box, document coordinates
+  PreviewFont *pf;
+};
+
+enum { SEP_NONE, SEP_SPACE, SEP_TAB, SEP_LINE, SEP_PARA };
+
+static std::wstring selText;
+static std::vector<SelRun> vRuns;
+static std::vector<size_t> vPreTabs;   // places of tabs in preformatted text, ascending
+static BOOL   bRunsValid = FALSE;
+static size_t iSelAnchor = 0, iSelCaret = 0;
+static BOOL   bSelecting = FALSE;     // the mouse button is down in the document
+static BOOL   bSelDragged = FALSE;    // and it has moved far enough to select
+static POINT  ptSelDown;              // where it went down, client coordinates
+static POINT  ptSelLast;              // where it was last, client coordinates
+static int    iSep = SEP_NONE;        // separator due before the next text
+#define IDT_PREVIEW_AUTOSCROLL 3
+
+static void SelAppend(const std::wstring &w)
+{
+  selText += w;
+}
+
+// Writes the separator that is due, if there is text before it
+static void SelFlush()
+{
+  if (iSep == SEP_NONE || selText.empty()) {
+    iSep = SEP_NONE;
+    return;
+  }
+  WCHAR chLast = selText.back();
+  size_t cNewlines = 0;
+  for (size_t i = selText.size(); i > 0 && selText[i - 1] == L'\n'; i--)
+    cNewlines++;
+  switch (iSep) {
+    case SEP_SPACE:
+      if (chLast != L' ' && chLast != L'\t' && chLast != L'\n')
+        selText += L' ';
+      break;
+    case SEP_TAB:
+      if (chLast != L'\n')
+        selText += L'\t';
+      break;
+    case SEP_LINE:
+      if (cNewlines < 1)
+        selText += L'\n';
+      break;
+    case SEP_PARA:
+      selText.append(cNewlines < 2 ? 2 - cNewlines : 0,L'\n');
+      break;
+  }
+  iSep = SEP_NONE;
+}
+
+static void SelRequest(int sep)
+{
+  iSep = std::max(iSep,sep);
+}
+
+static void SelAddRun(const litehtml::element::ptr &el,const std::wstring &w,BOOL bPre = FALSE)
+{
+  SelFlush();
+  if (bPre)
+    for (size_t i = 0; i < w.size(); i++)
+      if (w[i] == L'\t')
+        vPreTabs.push_back(selText.size() + i);
+  auto ri = el->get_render_item();
+  auto par = el->parent();
+  if (ri && ri->is_visible() && par) {
+    litehtml::position pos = el->get_placement();
+    SelRun r = { selText.size(),w.size(),pos.x,pos.y,pos.width,pos.height,(PreviewFont*)par->css().get_font() };
+    if (r.pf && r.cx > 0 && r.cy > 0)
+      vRuns.push_back(r);
+  }
+  SelAppend(w);
+}
+
+static BOOL IsParagraphTag(const char *tag)
+{
+  static const char *tags[] = { "p","h1","h2","h3","h4","h5","h6","pre","blockquote","table","hr","details" };
+  if (!tag)
+    return FALSE;
+  for (const char *t : tags)
+    if (_stricmp(tag,t) == 0)
+      return TRUE;
+  return FALSE;
+}
+
+static void SelWalk(const litehtml::element::ptr &el,int *pCellsInRow)
+{
+  if (el->is_text()) {
+    std::string s;
+    el->get_text(s);
+    if (s.empty())
+      return;
+    litehtml::white_space ws = el->css().get_white_space();
+    BOOL bPre = (ws == litehtml::white_space_pre || ws == litehtml::white_space_pre_wrap);
+    if (el->is_break()) {               // a line break in preformatted text
+      SelFlush();
+      SelAppend(L"\n");
+    }
+    else if (el->is_space()) {
+      if (bPre)
+        SelAddRun(el,Utf8ToWide(s.c_str()),TRUE);
+      else if (iSep == SEP_NONE && !selText.empty() &&
+               selText.back() != L' ' && selText.back() != L'\n' && selText.back() != L'\t') {
+        auto ri = el->get_render_item();
+        if (ri && ri->is_visible())
+          SelAddRun(el,L" ");
+        else
+          SelRequest(SEP_SPACE);
+      }
+    }
+    else
+      SelAddRun(el,Utf8ToWide(s.c_str()));
+    return;
+  }
+
+  if (el->is_break()) {                 // <br>
+    SelFlush();
+    SelAppend(L"\n");
+    return;
+  }
+
+  litehtml::style_display d = el->css().get_display();
+  if (d == litehtml::display_none)
+    return;
+  const char *tag = el->get_tagName();
+  if (tag && (_stricmp(tag,"head") == 0 || _stricmp(tag,"style") == 0 || _stricmp(tag,"script") == 0))
+    return;
+
+  int sep = SEP_NONE;
+  int cCells = 0;
+  switch (d) {
+    case litehtml::display_table_cell:
+      if (pCellsInRow && (*pCellsInRow)++ > 0)
+        SelRequest(SEP_TAB);
+      break;
+    case litehtml::display_table_row:
+      pCellsInRow = &cCells;
+      sep = SEP_LINE;
+      break;
+    case litehtml::display_block:
+    case litehtml::display_list_item:
+    case litehtml::display_table:
+    case litehtml::display_table_caption:
+    case litehtml::display_table_row_group:
+    case litehtml::display_table_header_group:
+    case litehtml::display_table_footer_group:
+    case litehtml::display_flex:
+      sep = IsParagraphTag(tag) ? SEP_PARA : SEP_LINE;
+      break;
+    default:
+      break;
+  }
+
+  SelRequest(sep);
+  for (auto &child : el->children())
+    SelWalk(child,pCellsInRow);
+  SelRequest(sep);
+}
+
+static void SelInvalidateRuns()
+{
+  bRunsValid = FALSE;
+  vRuns.clear();
+  vPreTabs.clear();
+}
+
+// After a new parse; the text changes, so does the selection
+static void SelReset()
+{
+  SelInvalidateRuns();
+  selText.clear();
+  iSelAnchor = iSelCaret = 0;
+  bSelecting = bSelDragged = FALSE;
+  if (hwndPreview)
+    SetProp(hwndPreview,PROP_SELLEN,(HANDLE)0);
+}
+
+static void SelEnsureRuns()
+{
+  if (bRunsValid)
+    return;
+  bRunsValid = TRUE;
+  selText.clear();
+  vRuns.clear();
+  vPreTabs.clear();
+  iSep = SEP_NONE;
+  if (pc.doc && pc.doc->root())
+    SelWalk(pc.doc->root(),NULL);
+  iSep = SEP_NONE;
+  iSelAnchor = std::min(iSelAnchor,selText.size());
+  iSelCaret = std::min(iSelCaret,selText.size());
+}
+
+static BOOL SelHasText()
+{
+  return iSelAnchor != iSelCaret;
+}
+
+static IDWriteTextLayout *RunLayout(const SelRun &r)
+{
+  IDWriteTextLayout *pLayout = NULL;
+  if (FAILED(pc.pDW->CreateTextLayout(selText.c_str() + r.start,(UINT32)r.len,r.pf->pFormat,100000.f,r.pf->height,&pLayout)))
+    return NULL;
+  return pLayout;
+}
+
+// Horizontal position of a character of a run, from the run's left edge
+static float RunCharX(const SelRun &r,size_t i)
+{
+  if (i == 0)
+    return 0;
+  if (i >= r.len)
+    return r.cx;
+  float x = 0, y = 0;
+  DWRITE_HIT_TEST_METRICS m;
+  IDWriteTextLayout *pLayout = RunLayout(r);
+  if (pLayout) {
+    pLayout->HitTestTextPosition((UINT32)i,FALSE,&x,&y,&m);
+    pLayout->Release();
+  }
+  return std::min(x,r.cx);
+}
+
+// The run nearest to a point: on its line first, then across
+static const SelRun *RunNear(float x,float y,BOOL *pbInside)
+{
+  const SelRun *pBest = NULL;
+  float dyBest = 0, dxBest = 0;
+  for (const SelRun &r : vRuns) {
+    float dy = (y < r.y) ? r.y - y : (y > r.y + r.cy) ? y - (r.y + r.cy) : 0;
+    float dx = (x < r.x) ? r.x - x : (x > r.x + r.cx) ? x - (r.x + r.cx) : 0;
+    if (!pBest || dy < dyBest || (dy == dyBest && dx < dxBest)) {
+      pBest = &r;
+      dyBest = dy;
+      dxBest = dx;
+      if (dy == 0 && dx == 0)
+        break;
+    }
+  }
+  if (pbInside)
+    *pbInside = (pBest && dyBest == 0 && dxBest == 0);
+  return pBest;
+}
+
+// The place in selText for a point in document coordinates
+static size_t OffsetAt(float x,float y)
+{
+  SelEnsureRuns();
+  const SelRun *r = RunNear(x,y,NULL);
+  if (!r)
+    return selText.size();
+  if (x <= r->x)
+    return r->start;
+  if (x >= r->x + r->cx)
+    return r->start + r->len;
+  size_t i = r->len;
+  IDWriteTextLayout *pLayout = RunLayout(*r);
+  if (pLayout) {
+    BOOL bTrailing = FALSE, bInside = FALSE;
+    DWRITE_HIT_TEST_METRICS m;
+    if (SUCCEEDED(pLayout->HitTestPoint(x - r->x,r->pf->height / 2,&bTrailing,&bInside,&m)))
+      i = m.textPosition + (bTrailing ? m.length : 0);
+    pLayout->Release();
+  }
+  return r->start + std::min(i,r->len);
+}
+
+static size_t OffsetAtClient(int x,int y)
+{
+  float dx, dy, cx, cy;
+  ToDoc(x,y,&dx,&dy,&cx,&cy);
+  return OffsetAt(dx,dy);
+}
+
+// Draws the selection over the document, with the transform of the document
+static void PaintSelection(float yOffset,float cssH)
+{
+  if (!SelHasText() || !bRunsValid)
+    return;
+  size_t s0 = std::min(iSelAnchor,iSelCaret), s1 = std::max(iSelAnchor,iSelCaret);
+  float top = -yOffset, bottom = top + cssH;
+  pc.pBrush->SetColor(DarkMode_IsActive() ? D2D1::ColorF(0x3d8bfd,0.40f) : D2D1::ColorF(0x0969da,0.25f));
+  for (const SelRun &r : vRuns) {
+    if (r.start + r.len <= s0 || r.start >= s1)
+      continue;
+    if (r.y + r.cy < top || r.y > bottom)
+      continue;
+    float x0 = r.x, x1 = r.x + r.cx;
+    if (s0 > r.start)
+      x0 = r.x + RunCharX(r,s0 - r.start);
+    if (s1 < r.start + r.len)
+      x1 = r.x + RunCharX(r,s1 - r.start);
+    if (x1 > x0)
+      pc.pRT->FillRectangle(D2D1::RectF(x0,r.y + yOffset,x1,r.y + r.cy + yOffset),pc.pBrush);
+  }
+}
+
+static void SelSet(size_t anchor,size_t caret)
+{
+  if (anchor != iSelAnchor || caret != iSelCaret) {
+    iSelAnchor = anchor;
+    iSelCaret = caret;
+    InvalidateRect(hwndPreview,NULL,FALSE);
+  }
+  SetProp(hwndPreview,PROP_SELLEN,(HANDLE)(INT_PTR)(std::max(iSelAnchor,iSelCaret) - std::min(iSelAnchor,iSelCaret)));
+}
+
+// The word (or the space) at a place
+static void SelWordAt(size_t i)
+{
+  for (const SelRun &r : vRuns)
+    if (i >= r.start && i < r.start + r.len) {
+      SelSet(r.start,r.start + r.len);
+      return;
+    }
+  SelSet(i,i);
+}
+
+// Is a place in selText inside preformatted text (a run of a <pre>)?
+static BOOL IsPreAt(size_t i)
+{
+  return std::binary_search(vPreTabs.begin(),vPreTabs.end(),i);
+}
+
+// The selected text, ready for the clipboard: Windows line ends and no
+// spaces at the ends of lines
+static std::wstring SelGetText()
+{
+  size_t s0 = std::min(iSelAnchor,iSelCaret), s1 = std::max(iSelAnchor,iSelCaret);
+  std::wstring w, out;
+  if (s1 <= selText.size())
+    w = selText.substr(s0,s1 - s0);
+  out.reserve(w.size() + w.size() / 16);
+  for (size_t i = 0; i < w.size(); i++) {
+    if (w[i] == L'\n' || (w[i] == L'\t' && !IsPreAt(s0 + i))) {
+      while (!out.empty() && out.back() == L' ')
+        out.pop_back();
+      out += (w[i] == L'\n') ? L"\r\n" : L"\t";
+    }
+    else
+      out += w[i];
+  }
+  return out;
+}
+
+static BOOL SelCopy()
+{
+  if (!SelHasText())
+    return FALSE;
+  std::wstring w = SelGetText();
+  if (!OpenClipboard(hwndPreview))
+    return FALSE;
+  EmptyClipboard();
+  HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE,(w.size() + 1) * sizeof(WCHAR));
+  if (h) {
+    WCHAR *p = (WCHAR*)GlobalLock(h);
+    memcpy(p,w.c_str(),(w.size() + 1) * sizeof(WCHAR));
+    GlobalUnlock(h);
+    if (!SetClipboardData(CF_UNICODETEXT,h))
+      GlobalFree(h);
+  }
+  CloseClipboard();
+  return TRUE;
+}
+
+static void SelAll()
+{
+  SelEnsureRuns();
+  SelSet(0,selText.size());
+}
+
+// Selecting with the mouse at a point, in client coordinates. Outside the
+// view, this scrolls towards it; a timer repeats it while the mouse is there.
+static void SelAutoScroll(POINT pt)
+{
+  int top = BarHeight(), bottom = top + ViewHeight();
+  int step = 0;
+  if (pt.y < top)
+    step = -std::max((int)(top - pt.y) / 2,(int)(8 * fScale));
+  else if (pt.y >= bottom)
+    step = std::max((int)(pt.y - bottom) / 2,(int)(8 * fScale));
+  if (step)
+    ScrollTo(iScroll + step);
+  int y = std::max(std::min((int)pt.y,bottom - 1),top);
+  SelSet(iSelAnchor,OffsetAtClient(pt.x,y));
 }
 
 
@@ -1651,6 +2061,12 @@ static LRESULT CALLBACK Preview_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
           case VK_NEXT:  ScrollTo(iScroll + page); return 0;
           case VK_HOME:  ScrollTo(0); return 0;
           case VK_END:   ScrollTo(ContentHeight()); return 0;
+          case VK_INSERT:
+            if (GetKeyState(VK_CONTROL) < 0) {
+              SelCopy();
+              return 0;
+            }
+            break;
         }
       }
       break;
@@ -1661,6 +2077,8 @@ static LRESULT CALLBACK Preview_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
           SetCursor(LoadCursor(NULL,IDC_SIZEWE));
         else if (pc.cursor == "pointer")
           SetCursor(LoadCursor(NULL,IDC_HAND));
+        else if (pc.cursor == "text")
+          SetCursor(LoadCursor(NULL,IDC_IBEAM));
         else
           SetCursor(LoadCursor(NULL,IDC_ARROW));
         return TRUE;
@@ -1688,11 +2106,34 @@ static LRESULT CALLBACK Preview_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
           }
           return 0;
         }
+        if (bSelecting) {
+          // Windows also sends a move when the capture is set, with the
+          // button state as it is: only a move with the button down drags
+          if (!(wParam & MK_LBUTTON))
+            return 0;
+          if (!bSelDragged && (abs(x - ptSelDown.x) > GetSystemMetrics(SM_CXDRAG) ||
+                               abs(y - ptSelDown.y) > GetSystemMetrics(SM_CYDRAG))) {
+            bSelDragged = TRUE;
+            elPressed = nullptr;
+            SetTimer(hwnd,IDT_PREVIEW_AUTOSCROLL,50,NULL);
+          }
+          ptSelLast.x = x;
+          ptSelLast.y = y;
+          if (bSelDragged) {
+            pc.cursor = "text";
+            SelAutoScroll(ptSelLast);
+          }
+          return 0;
+        }
         bOverDivider = OverDivider(x);
         if (!bOverDivider && y < BarHeight())
           pc.cursor = "pointer";
-        else
-          pc.cursor = (!bOverDivider && LinkAt(x,y)) ? "pointer" : "";
+        else if (bOverDivider)
+          pc.cursor = "";
+        else if (LinkAt(x,y))
+          pc.cursor = "pointer";
+        else    // not only over words: finding them would mean collecting them all
+          pc.cursor = (pc.doc && pShown == pCurDoc) ? "text" : "";
       }
       return 0;
 
@@ -1703,6 +2144,7 @@ static LRESULT CALLBACK Preview_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
       return 0;
 
     case WM_LBUTTONDOWN:
+    case WM_LBUTTONDBLCLK:
       {
         int x = GET_X_LPARAM(lParam), y = GET_Y_LPARAM(lParam);
         if (ModeOf(pCurDoc) == PREVIEW_RENDERED)
@@ -1716,7 +2158,24 @@ static LRESULT CALLBACK Preview_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
           BarMenu(hwnd);
           return 0;
         }
-        elPressed = LinkAt(x,y);
+        if (!pc.doc || pShown != pCurDoc)
+          return 0;
+        // Selecting text takes the focus from the editor, for Ctrl+C
+        SetFocus(hwnd);
+        size_t i = OffsetAtClient(x,y);
+        if (umsg == WM_LBUTTONDBLCLK) {
+          elPressed = nullptr;
+          SelWordAt(i);
+          return 0;
+        }
+        BOOL bShift = (wParam & MK_SHIFT) != 0;
+        elPressed = bShift ? nullptr : LinkAt(x,y);
+        SelSet(bShift ? iSelAnchor : i,i);
+        bSelecting = TRUE;
+        bSelDragged = bShift;
+        ptSelDown.x = ptSelLast.x = x;
+        ptSelDown.y = ptSelLast.y = y;
+        SetCapture(hwnd);
       }
       return 0;
 
@@ -1726,16 +2185,25 @@ static LRESULT CALLBACK Preview_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
         ReleaseCapture();
         return 0;
       }
+      if (bSelecting) {
+        bSelecting = FALSE;
+        KillTimer(hwnd,IDT_PREVIEW_AUTOSCROLL);
+        if (GetCapture() == hwnd)
+          ReleaseCapture();
+      }
       if (elPressed) {
         litehtml::element::ptr el = LinkAt(GET_X_LPARAM(lParam),GET_Y_LPARAM(lParam));
-        if (el == elPressed)
-          pc.on_anchor_click(el->get_attr("href"),el);
+        litehtml::element::ptr elOld = elPressed;
         elPressed = nullptr;
+        if (el == elOld)
+          pc.on_anchor_click(el->get_attr("href"),el);
       }
       return 0;
 
     case WM_CAPTURECHANGED:
       bDragging = FALSE;
+      bSelecting = FALSE;
+      KillTimer(hwnd,IDT_PREVIEW_AUTOSCROLL);
       return 0;
 
     case WM_TIMER:
@@ -1743,6 +2211,12 @@ static LRESULT CALLBACK Preview_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
         KillTimer(hwnd,IDT_PREVIEW_TEXT);
         if (bDirty && pShown == pCurDoc)
           Render();
+      }
+      else if (wParam == IDT_PREVIEW_AUTOSCROLL) {
+        if (bSelecting && bSelDragged)
+          SelAutoScroll(ptSelLast);
+        else
+          KillTimer(hwnd,IDT_PREVIEW_AUTOSCROLL);
       }
       else if (wParam == IDT_PREVIEW_IMAGES) {
         KillTimer(hwnd,IDT_PREVIEW_IMAGES);
@@ -1794,6 +2268,32 @@ static LRESULT CALLBACK Preview_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
       return 0;
 
     case WM_CONTEXTMENU:
+      {
+        POINT pt = { GET_X_LPARAM(lParam),GET_Y_LPARAM(lParam) };
+        if (pt.x == -1 && pt.y == -1) {        // from the keyboard
+          pt.x = DividerWidth();
+          pt.y = BarHeight();
+          ClientToScreen(hwnd,&pt);
+        }
+        else {
+          POINT ptc = pt;
+          ScreenToClient(hwnd,&ptc);
+          if (OverDivider(ptc.x) || ptc.y < BarHeight())
+            return 0;
+        }
+        if (!pc.doc || pShown != pCurDoc)
+          return 0;
+        SetFocus(hwnd);
+        HMENU hmenu = CreatePopupMenu();
+        AppendMenuW(hmenu,MF_STRING | (SelHasText() ? 0 : MF_GRAYED),IDM_EDIT_COPY,L"&Copy\tCtrl+C");
+        AppendMenuW(hmenu,MF_STRING,IDM_EDIT_SELECTALL,L"Select &All\tCtrl+A");
+        UINT id = TrackPopupMenu(hmenu,TPM_RETURNCMD | TPM_RIGHTBUTTON,pt.x,pt.y,0,hwnd,NULL);
+        DestroyMenu(hmenu);
+        if (id == IDM_EDIT_COPY)
+          SelCopy();
+        else if (id == IDM_EDIT_SELECTALL)
+          SelAll();
+      }
       return 0;
   }
   return DefWindowProc(hwnd,umsg,wParam,lParam);
@@ -1809,6 +2309,7 @@ BOOL Preview_Create(HWND hwndParent,HINSTANCE hInstance)
   WNDCLASS wc;
 
   ZeroMemory(&wc,sizeof(wc));
+  wc.style = CS_DBLCLKS;
   wc.lpfnWndProc = Preview_WndProc;
   wc.hInstance = hInstance;
   wc.hCursor = LoadCursor(NULL,IDC_ARROW);
@@ -2022,6 +2523,30 @@ void Preview_ApplyColorMode()
       PostRender();
   }
   InvalidateRect(hwndPreview,NULL,FALSE);
+}
+
+// The preview has the keyboard focus: Copy and Select All are its own
+BOOL Preview_HasFocus()
+{
+  return hwndPreview && GetFocus() == hwndPreview && pc.doc && pShown == pCurDoc &&
+         ModeOf(pCurDoc) != PREVIEW_SOURCE;
+}
+
+BOOL Preview_CanCopy()
+{
+  return Preview_HasFocus() && SelHasText();
+}
+
+void Preview_Copy()
+{
+  if (Preview_HasFocus())
+    SelCopy();
+}
+
+void Preview_SelectAll()
+{
+  if (Preview_HasFocus())
+    SelAll();
 }
 
 HWND Preview_GetFocusWindow()
