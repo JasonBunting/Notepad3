@@ -2240,6 +2240,10 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
   int i,i2;
   HMENU hmenu = (HMENU)wParam;
 
+  i = Doc_GetIndex(pCurDoc);
+  EnableCmd(hmenu,IDM_FILE_MOVETABLEFT,i > 0);
+  EnableCmd(hmenu,IDM_FILE_MOVETABRIGHT,i != -1 && i < Doc_GetCount() - 1);
+
   i = lstrlen(pCurDoc->szCurFile);
   EnableCmd(hmenu,IDM_FILE_REVERT,i);
   EnableCmd(hmenu,IDM_FILE_LAUNCH,i);
@@ -2496,6 +2500,12 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case IDM_FILE_CLOSETAB:
       DocClose(pCurDoc);
+      break;
+
+
+    case IDM_FILE_MOVETABLEFT:
+    case IDM_FILE_MOVETABRIGHT:
+      Doc_Move(pCurDoc,Doc_GetIndex(pCurDoc) + (LOWORD(wParam) == IDM_FILE_MOVETABLEFT ? -1 : 1));
       break;
 
 

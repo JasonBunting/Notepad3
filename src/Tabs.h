@@ -46,6 +46,9 @@ void      Doc_SetRecent(DOCUMENT*);
 BOOL      Doc_Add(DOCUMENT*);
 void      Doc_Remove(DOCUMENT*);
 
+// Moves a document and its tab to an index in the tab order
+BOOL      Doc_Move(DOCUMENT*,int);
+
 
 //==== Tab strip ==============================================================
 BOOL      TabBar_Create(HWND,HINSTANCE);

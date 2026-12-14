@@ -12,6 +12,7 @@ This project is not affiliated with or endorsed by Florian Balmer. It is also un
 | Tabbed editing | Done |
 | Choice of Ctrl+Tab order: tab-strip order or most recently used | Done |
 | Tab right-click menu: Copy Full Path and Reveal in Explorer | Done |
+| Reorder tabs by dragging them, or with Ctrl+Alt+PgUp and Ctrl+Alt+PgDn | Done |
 | Tabs and unsaved text survive crashes, OS restarts and closing the window | Done |
 | Asks how to normalize files with inconsistent line endings | Done |
 | Find Next and Find Previous across all open tabs | Done |
@@ -31,6 +32,7 @@ This project is not affiliated with or endorsed by Florian Balmer. It is also un
 - Closing a modified tab asks to save. Closing the window doesn't, the tabs are back on the next start (see below).
 - A tab whose file changed on disk is marked, and you are asked about it when you switch to that tab.
 - Right-click a tab for Copy Full Path, which puts the file's full path on the clipboard, and Reveal in Explorer, which opens the file's folder in File Explorer with the file selected. Both act on the tab you clicked, which doesn't have to be the active one, and are greyed out for a new tab that was never saved.
+- Drag a tab left or right to move it. Ctrl+Alt+PgUp and Ctrl+Alt+PgDn (File > Move Tab Left, Move Tab Right) move the active tab one place. The new order is kept with the other tabs across restarts, and Ctrl+Tab and searching all tabs follow it. A tab can't be dragged out of the window.
 - Scheme, encoding, line endings, zoom and read-only state belong to each tab. View settings such as line numbers and scheme styles apply to all tabs.
 
 ### Open tabs and unsaved text are kept
@@ -174,6 +176,7 @@ Settings > Replace Windows Notepad makes Windows start Notepad3 wherever it woul
 | Ctrl+Shift+Tab | (none) | Previous tab |
 | Ctrl+F4 | Same as New | Close tab |
 | Ctrl+N | New file, replacing the current one | New file in a new tab |
+| Ctrl+Alt+PgUp, Ctrl+Alt+PgDn | (none) | Move the active tab left or right |
 | Ctrl+T | Tab Settings | New file in a new tab, the same as Ctrl+N. Tab Settings is in the Settings menu, without a shortcut |
 
 Ctrl+W is still word wrap, as in Notepad2.

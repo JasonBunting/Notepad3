@@ -349,6 +349,8 @@
 #define IDM_TRAY_EXIT                   40601
 #define IDM_TAB_COPYPATH                40610
 #define IDM_TAB_REVEAL                  40611
+#define IDM_FILE_MOVETABLEFT            40612
+#define IDM_FILE_MOVETABRIGHT           40613
 #define IDT_FILE_NEW                    40700
 #define IDT_FILE_OPEN                   40701
 #define IDT_FILE_BROWSE                 40702

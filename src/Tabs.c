@@ -25,6 +25,7 @@
 #include "tabs.h"
 #include "helpers.h"
 #include "DarkMode.h"
+#include "session.h"
 #include "resource.h"
 
 
@@ -45,6 +46,10 @@ static int cxClose = 0;
 static int cxPad = 0;
 static int iTabHot = -1;       // tab with the mouse over its close button
 static int iTabPressed = -1;   // close button or middle button went down here
+static DOCUMENT *pTabDrag = NULL;   // left button went down on this tab
+static BOOL bTabDragging = FALSE;   // and the mouse moved far enough to move it
+static POINT ptTabDown;             // where the button went down
+static int dxTabGrab = 0;           // from the left edge of the tab
 
 #define MAXTABLABEL 40
 
@@ -275,6 +280,43 @@ void Doc_Remove(DOCUMENT *pDoc)
 
   iTabHot = iTabPressed = -1;
   TabCtrl_DeleteItem(hwndTabBar,i);
+}
+
+
+//=============================================================================
+//
+//  Doc_Move() - Moves a document and its tab to another place in the tab
+//               order. The tab strip draws its tabs by index, so the
+//               labels of the tabs in between are refreshed.
+//
+BOOL Doc_Move(DOCUMENT *pDoc,int iNew)
+{
+  int i = Doc_GetIndex(pDoc);
+  int iFirst, iLast, j;
+  DOCUMENT *pSel = Doc_Get(TabCtrl_GetCurSel(hwndTabBar));
+
+  if (i == -1 || iNew < 0 || iNew >= cDocs || iNew == i)
+    return(FALSE);
+
+  if (iNew > i)
+    MoveMemory(&ppDocs[i],&ppDocs[i+1],(iNew-i)*sizeof(DOCUMENT*));
+  else
+    MoveMemory(&ppDocs[iNew+1],&ppDocs[iNew],(i-iNew)*sizeof(DOCUMENT*));
+  ppDocs[iNew] = pDoc;
+
+  iFirst = min(i,iNew);
+  iLast = max(i,iNew);
+  for (j = iFirst; j <= iLast; j++)
+    TabBar_Update(ppDocs[j]);
+
+  if (pSel)
+    TabCtrl_SetCurSel(hwndTabBar,Doc_GetIndex(pSel));
+  iTabHot = iTabPressed = -1;
+  InvalidateRect(hwndTabBar,NULL,FALSE);
+
+  // The open tabs are kept in this order
+  Session_Changed();
+  return(TRUE);
 }
 
 
@@ -528,7 +570,48 @@ static void TabBar_PaintDark(HWND hwnd)
 
 //=============================================================================
 //
-//  TabBar_WndProc() - Close button, and middle click
+//  Moving a tab with the mouse. The tab passes a neighbour once its edge,
+//  kept where it was grabbed, is past the middle of that neighbour; tabs of
+//  different widths don't swap back and forth that way.
+//
+static void TabBar_EndDrag()
+{
+  BOOL bCapture = (pTabDrag != NULL && GetCapture() == hwndTabBar);
+  pTabDrag = NULL;
+  bTabDragging = FALSE;
+  if (bCapture)
+    ReleaseCapture();
+}
+
+static void TabBar_DragTo(int x)
+{
+  RECT rc, rcN;
+  int i, cx, xLeft;
+
+  for (;;) {
+    i = Doc_GetIndex(pTabDrag);
+    if (i == -1 || !TabCtrl_GetItemRect(hwndTabBar,i,&rc))
+      return;
+    cx = rc.right - rc.left;
+    xLeft = x - dxTabGrab;
+    if (i > 0 && TabCtrl_GetItemRect(hwndTabBar,i-1,&rcN) && xLeft < (rcN.left + rcN.right) / 2) {
+      if (!Doc_Move(pTabDrag,i-1))
+        return;
+    }
+    else if (i < cDocs-1 && TabCtrl_GetItemRect(hwndTabBar,i+1,&rcN) && xLeft + cx > (rcN.left + rcN.right) / 2) {
+      if (!Doc_Move(pTabDrag,i+1))
+        return;
+    }
+    else
+      return;
+    UpdateWindow(hwndTabBar);
+  }
+}
+
+
+//=============================================================================
+//
+//  TabBar_WndProc() - Close button, middle click, and moving tabs
 //
 static LRESULT CALLBACK TabBar_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 {
@@ -547,10 +630,28 @@ static LRESULT CALLBACK TabBar_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM 
         iTabPressed = i;
         return(0);
       }
+      if (umsg == WM_LBUTTONDOWN && i != -1) {
+        RECT rc;
+        // Selects the tab, then the mouse may move it
+        CallWindowProc(pfnTabCtrlProc,hwnd,umsg,wParam,lParam);
+        TabBar_EndDrag();
+        if (Doc_Get(i) && TabCtrl_GetItemRect(hwnd,i,&rc)) {
+          pTabDrag = Doc_Get(i);
+          ptTabDown.x = (int)(short)LOWORD(lParam);
+          ptTabDown.y = (int)(short)HIWORD(lParam);
+          dxTabGrab = ptTabDown.x - rc.left;
+          SetCapture(hwnd);
+        }
+        return(0);
+      }
       break;
 
     case WM_LBUTTONUP:
     case WM_MBUTTONUP:
+      if (umsg == WM_LBUTTONUP && pTabDrag) {
+        TabBar_EndDrag();
+        return(0);
+      }
       if (iTabPressed != -1) {
         int iPressed = iTabPressed;
         iTabPressed = -1;
@@ -562,6 +663,20 @@ static LRESULT CALLBACK TabBar_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM 
       break;
 
     case WM_MOUSEMOVE:
+      if (pTabDrag) {
+        int x = (int)(short)LOWORD(lParam), y = (int)(short)HIWORD(lParam);
+        // Also sent when the capture is set: only a move with the button down drags
+        if (!(wParam & MK_LBUTTON)) {
+          TabBar_EndDrag();
+          return(0);
+        }
+        if (!bTabDragging && abs(x - ptTabDown.x) <= GetSystemMetrics(SM_CXDRAG) &&
+                             abs(y - ptTabDown.y) <= GetSystemMetrics(SM_CYDRAG))
+          return(0);
+        bTabDragging = TRUE;
+        TabBar_DragTo(x);
+        return(0);
+      }
       i = TabBar_HitTest(lParam,&bClose);
       if (!bClose)
         i = -1;
@@ -571,6 +686,13 @@ static LRESULT CALLBACK TabBar_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM 
         iTabHot = i;
         TabBar_InvalidateClose(iTabHot);
         TrackMouseEvent(&tme);
+      }
+      break;
+
+    case WM_CAPTURECHANGED:
+      if ((HWND)lParam != hwnd) {
+        pTabDrag = NULL;
+        bTabDragging = FALSE;
       }
       break;
 

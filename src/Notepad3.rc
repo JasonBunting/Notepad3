@@ -74,6 +74,8 @@ BEGIN
         MENUITEM "Save &Copy...\tCtrl+F6",      IDM_FILE_SAVECOPY
         MENUITEM "&Read Only",                  IDM_FILE_READONLY
         MENUITEM "Close Ta&b\tCtrl+F4",         IDM_FILE_CLOSETAB
+        MENUITEM "Move Tab Lef&t\tCtrl+Alt+PgUp", IDM_FILE_MOVETABLEFT
+        MENUITEM "Move Tab R&ight\tCtrl+Alt+PgDn", IDM_FILE_MOVETABRIGHT
         MENUITEM SEPARATOR
         POPUP "&Launch"
         BEGIN
@@ -550,6 +552,8 @@ BEGIN
                                                     NOINVERT
     VK_F4,          IDM_EDIT_REPLACENEXT,   VIRTKEY, NOINVERT
     VK_F4,          IDM_FILE_CLOSETAB,      VIRTKEY, CONTROL, NOINVERT
+    VK_PRIOR,       IDM_FILE_MOVETABLEFT,   VIRTKEY, CONTROL, ALT, NOINVERT
+    VK_NEXT,        IDM_FILE_MOVETABRIGHT,  VIRTKEY, CONTROL, ALT, NOINVERT
     VK_F5,          IDM_FILE_REVERT,        VIRTKEY, NOINVERT
     VK_F5,          IDM_EDIT_INSERT_SHORTDATE, VIRTKEY, CONTROL, NOINVERT
     VK_F5,          IDM_VIEW_CHANGENOTIFY,  VIRTKEY, ALT, NOINVERT
