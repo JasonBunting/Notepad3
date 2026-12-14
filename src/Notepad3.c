@@ -885,6 +885,111 @@ HWND InitInstance(HINSTANCE hInstance,LPSTR pszCmdLine,int nCmdShow)
 
 //=============================================================================
 //
+//  TabMenu_CopyPath() - Puts a tab's full path on the clipboard
+//
+static void TabMenu_CopyPath(HWND hwnd,LPCWSTR pszPath)
+{
+  HANDLE hData;
+  WCHAR *pData;
+  int cch = lstrlen(pszPath) + 1;
+
+  if (!OpenClipboard(hwnd))
+    return;
+  EmptyClipboard();
+  if (hData = GlobalAlloc(GMEM_MOVEABLE,sizeof(WCHAR) * cch)) {
+    if (pData = GlobalLock(hData)) {
+      CopyMemory(pData,pszPath,sizeof(WCHAR) * cch);
+      GlobalUnlock(hData);
+      if (!SetClipboardData(CF_UNICODETEXT,hData))
+        GlobalFree(hData);
+    }
+    else
+      GlobalFree(hData);
+  }
+  CloseClipboard();
+}
+
+
+//=============================================================================
+//
+//  TabMenu_Reveal() - Opens Explorer on the folder, with the file selected
+//
+static void TabMenu_Reveal(HWND hwnd,LPCWSTR pszPath)
+{
+  PIDLIST_ABSOLUTE pidl = ILCreateFromPath(pszPath);
+  HRESULT hr = E_FAIL;
+
+  if (pidl) {
+    hr = SHOpenFolderAndSelectItems(pidl,0,NULL,0);
+    ILFree(pidl);
+  }
+  if (FAILED(hr)) {
+    WCHAR szParam[MAX_PATH+64];
+    wsprintf(szParam,L"/select,\"%s\"",pszPath);
+    ShellExecute(hwnd,NULL,L"explorer.exe",szParam,NULL,SW_SHOWNORMAL);
+  }
+}
+
+
+//=============================================================================
+//
+//  TabBar_ContextMenu() - Copy Full Path and Reveal in Explorer for the
+//                         tab under the mouse, which may not be the active one
+//
+static void TabBar_ContextMenu(HWND hwnd,LPARAM lParam)
+{
+  HMENU hmenu;
+  HMENU hpopup;
+  DOCUMENT *pDoc;
+  WCHAR szPath[COUNTOF(pCurDoc->szCurFile)];
+  POINT pt;
+  int i;
+  UINT uCmd;
+
+  pt.x = (int)(short)LOWORD(lParam);
+  pt.y = (int)(short)HIWORD(lParam);
+
+  if (pt.x == -1 && pt.y == -1) {
+    // Keyboard: the active tab
+    RECT rc;
+    i = TabCtrl_GetCurSel(hwndTabBar);
+    if (i == -1 || !TabCtrl_GetItemRect(hwndTabBar,i,&rc))
+      return;
+    pt.x = rc.left;
+    pt.y = rc.bottom;
+    ClientToScreen(hwndTabBar,&pt);
+  }
+  else {
+    TCHITTESTINFO ht;
+    ht.pt = pt;
+    ScreenToClient(hwndTabBar,&ht.pt);
+    i = TabCtrl_HitTest(hwndTabBar,&ht);
+  }
+
+  if (i == -1 || !(pDoc = Doc_Get(i)))
+    return;
+
+  // Keep a copy, the tab may close while the menu is open
+  lstrcpyn(szPath,pDoc->szCurFile,COUNTOF(szPath));
+
+  hmenu = LoadMenu(g_hInstance,MAKEINTRESOURCE(IDR_POPUPMENU));
+  hpopup = GetSubMenu(hmenu,3);
+  EnableMenuItem(hpopup,IDM_TAB_COPYPATH,MF_BYCOMMAND|(*szPath ? MF_ENABLED : MF_GRAYED));
+  EnableMenuItem(hpopup,IDM_TAB_REVEAL,MF_BYCOMMAND|(*szPath ? MF_ENABLED : MF_GRAYED));
+
+  uCmd = (UINT)TrackPopupMenuEx(hpopup,TPM_LEFTBUTTON|TPM_RIGHTBUTTON|TPM_RETURNCMD,
+                                pt.x+1,pt.y+1,hwnd,NULL);
+  DestroyMenu(hmenu);
+
+  if (uCmd == IDM_TAB_COPYPATH)
+    TabMenu_CopyPath(hwnd,szPath);
+  else if (uCmd == IDM_TAB_REVEAL)
+    TabMenu_Reveal(hwnd,szPath);
+}
+
+
+//=============================================================================
+//
 //  MainWndProc()
 //
 //  Messages are distributed to the MsgXXX-handlers
@@ -1236,6 +1341,11 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
       int imenu = 0;
       POINT pt;
       int nID = GetDlgCtrlID((HWND)wParam);
+
+      if ((HWND)wParam == hwndTabBar) {
+        TabBar_ContextMenu(hwnd,lParam);
+        return(0);
+      }
 
       if ((nID != IDC_EDIT) && (nID != IDC_STATUSBAR) &&
           (nID != IDC_REBAR) && (nID != IDC_TOOLBAR))

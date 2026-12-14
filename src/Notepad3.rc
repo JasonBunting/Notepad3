@@ -390,6 +390,11 @@ BEGIN
         MENUITEM "Open Notepad3",               IDM_TRAY_RESTORE
         MENUITEM "Exit Notepad3",               IDM_TRAY_EXIT
     END
+    POPUP "+"
+    BEGIN
+        MENUITEM "Copy &Full Path",             IDM_TAB_COPYPATH
+        MENUITEM "&Reveal in Explorer",         IDM_TAB_REVEAL
+    END
 END
 
 

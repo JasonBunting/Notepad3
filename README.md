@@ -11,6 +11,7 @@ This project is not affiliated with or endorsed by Florian Balmer. It is also un
 | Builds with current Visual Studio, as a 64-bit application | Done |
 | Tabbed editing | Done |
 | Choice of Ctrl+Tab order: tab-strip order or most recently used | Done |
+| Tab right-click menu: Copy Full Path and Reveal in Explorer | Done |
 | Tabs and unsaved text survive crashes, OS restarts and closing the window | Done |
 | Asks how to normalize files with inconsistent line endings | Done |
 | Find Next and Find Previous across all open tabs | Done |
@@ -28,6 +29,7 @@ This project is not affiliated with or endorsed by Florian Balmer. It is also un
 - Starting the editor again, or opening a file from Explorer, adds a tab to the window that is already running. Alt+N, Alt+0 and the `/n` command-line switch still open a separate window.
 - Closing a modified tab asks to save. Closing the window doesn't, the tabs are back on the next start (see below).
 - A tab whose file changed on disk is marked, and you are asked about it when you switch to that tab.
+- Right-click a tab for Copy Full Path, which puts the file's full path on the clipboard, and Reveal in Explorer, which opens the file's folder in File Explorer with the file selected. Both act on the tab you clicked, which doesn't have to be the active one, and are greyed out for a new tab that was never saved.
 - Scheme, encoding, line endings, zoom and read-only state belong to each tab. View settings such as line numbers and scheme styles apply to all tabs.
 
 ### Open tabs and unsaved text are kept
