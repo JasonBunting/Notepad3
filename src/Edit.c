@@ -1487,6 +1487,9 @@ BOOL EditSaveFile(
   DWORD cbData;
   DWORD dwBytesWritten;
 
+  BOOL  bElevated = FALSE;
+  WCHAR tchElevatedTemp[MAX_PATH];
+
   *pbCancelDataLoss = FALSE;
 
   hFile = CreateFile(pszFile,
@@ -1514,6 +1517,37 @@ BOOL EditSaveFile(
                         NULL);
       dwLastIOError = GetLastError();
     }
+  }
+
+  // No rights to write the file: offer to write it with administrator rights.
+  // The text is written to a temporary file as usual, then copied over.
+  if (hFile == INVALID_HANDLE_VALUE && dwLastIOError == ERROR_ACCESS_DENIED &&
+      ElevatedSave_CanOffer(pszFile))
+  {
+    WCHAR tchTempDir[MAX_PATH];
+
+    if (MsgBox(MBYESNO,IDS_ASK_SAVEELEVATED,pszFile) != IDYES) {
+      *pbCancelDataLoss = TRUE;
+      return FALSE;
+    }
+
+    if (GetTempPath(COUNTOF(tchTempDir),tchTempDir) &&
+        GetTempFileName(tchTempDir,L"np3",0,tchElevatedTemp)) {
+      hFile = CreateFile(tchElevatedTemp,
+                         GENERIC_WRITE,
+                         0,
+                         NULL,
+                         CREATE_ALWAYS,
+                         FILE_ATTRIBUTE_TEMPORARY,
+                         NULL);
+      dwLastIOError = GetLastError();
+      if (hFile == INVALID_HANDLE_VALUE)
+        DeleteFile(tchElevatedTemp);
+      else
+        bElevated = TRUE;
+    }
+    else
+      dwLastIOError = GetLastError();
   }
 
   if (hFile == INVALID_HANDLE_VALUE)
@@ -1654,6 +1688,12 @@ BOOL EditSaveFile(
   }
 
   CloseHandle(hFile);
+
+  if (bElevated) {
+    if (bWriteSuccess)
+      bWriteSuccess = ElevatedSave_Run(tchElevatedTemp,pszFile,pbCancelDataLoss);
+    DeleteFile(tchElevatedTemp);
+  }
 
   if (bWriteSuccess)
   {

@@ -359,6 +359,13 @@ int WINAPI WinMain(HINSTANCE hInstance,HINSTANCE hPrevInst,LPSTR lpCmdLine,int n
 
   SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOOPENFILEERRORBOX);
 
+  // Only write a file with administrator rights for another window, and quit
+  {
+    int iExitCode = 0;
+    if (ElevatedSave_IsHelperCall(&iExitCode))
+      return(iExitCode);
+  }
+
   // check if running at least on Windows 2000
   if (!Is2k()) {
     LPVOID lpMsgBuf;
@@ -8110,6 +8117,175 @@ BOOL RelaunchElevated() {
 
     return(TRUE);
   }
+}
+
+
+//=============================================================================
+//
+//  Elevated save
+//
+//  When a file can't be written for lack of rights, the text is written to a
+//  temporary file in the user's account, and this program is started again
+//  with administrator rights, only to copy that file into the target:
+//
+//    Notepad3.exe /elevatedsave "<temporary file>" "<target file>"
+//
+//  The helper reads no settings and shows no window. Its exit code is 0 or
+//  the Windows error code of the failure. The target is written in place, so
+//  an existing file keeps its permissions, owner and attributes.
+//
+#define ELEVATEDSAVE_SWITCH L"/elevatedsave"
+
+static DWORD ElevatedSave_Copy(LPCWSTR lpszTemp,LPCWSTR lpszTarget)
+{
+  HANDLE hSrc, hDst;
+  DWORD  dwError = ERROR_SUCCESS;
+  DWORD  cbRead, cbWritten;
+  BYTE  *pBuf;
+
+  hSrc = CreateFile(lpszTemp,GENERIC_READ,FILE_SHARE_READ,NULL,
+                    OPEN_EXISTING,FILE_FLAG_SEQUENTIAL_SCAN,NULL);
+  if (hSrc == INVALID_HANDLE_VALUE)
+    return(GetLastError());
+
+  hDst = CreateFile(lpszTarget,GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,
+                    OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
+  // Same as EditSaveFile(): hidden or system files need these attributes
+  if (hDst == INVALID_HANDLE_VALUE) {
+    DWORD dwAttributes;
+    dwError = GetLastError();
+    dwAttributes = GetFileAttributes(lpszTarget);
+    if (dwAttributes != INVALID_FILE_ATTRIBUTES) {
+      hDst = CreateFile(lpszTarget,GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,
+                        OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL |
+                        (dwAttributes & (FILE_ATTRIBUTE_HIDDEN|FILE_ATTRIBUTE_SYSTEM)),NULL);
+      if (hDst == INVALID_HANDLE_VALUE)
+        dwError = GetLastError();
+      else
+        dwError = ERROR_SUCCESS;
+    }
+  }
+  if (hDst == INVALID_HANDLE_VALUE) {
+    CloseHandle(hSrc);
+    return(dwError);
+  }
+
+  pBuf = LocalAlloc(LPTR,64*1024);
+  if (!pBuf)
+    dwError = ERROR_NOT_ENOUGH_MEMORY;
+  else if (!SetEndOfFile(hDst))
+    dwError = GetLastError();
+
+  while (dwError == ERROR_SUCCESS) {
+    if (!ReadFile(hSrc,pBuf,64*1024,&cbRead,NULL)) {
+      dwError = GetLastError();
+      break;
+    }
+    if (cbRead == 0)
+      break;
+    if (!WriteFile(hDst,pBuf,cbRead,&cbWritten,NULL))
+      dwError = GetLastError();
+    else if (cbWritten != cbRead)
+      dwError = ERROR_WRITE_FAULT;
+  }
+
+  if (pBuf)
+    LocalFree(pBuf);
+  if (!CloseHandle(hDst) && dwError == ERROR_SUCCESS)
+    dwError = GetLastError();
+  CloseHandle(hSrc);
+
+  return(dwError);
+}
+
+// TRUE if this process is the helper; it has done its work then, and
+// *piExitCode is what the process returns
+BOOL ElevatedSave_IsHelperCall(int *piExitCode)
+{
+  int argc = 0;
+  LPWSTR *argv = CommandLineToArgvW(GetCommandLine(),&argc);
+  BOOL bHelper = FALSE;
+
+  if (argv) {
+    if (argc >= 2 && lstrcmpi(argv[1],ELEVATEDSAVE_SWITCH) == 0) {
+      bHelper = TRUE;
+      // Only the exact form is accepted, nothing else from the command line
+      if (argc == 4 && !PathIsRelative(argv[2]) && !PathIsRelative(argv[3]))
+        *piExitCode = (int)ElevatedSave_Copy(argv[2],argv[3]);
+      else
+        *piExitCode = ERROR_INVALID_PARAMETER;
+    }
+    LocalFree(argv);
+  }
+  return(bHelper);
+}
+
+// Can administrator rights help to write this file? Only asked after
+// writing it failed with ERROR_ACCESS_DENIED
+BOOL ElevatedSave_CanOffer(LPCWSTR lpszFile)
+{
+  DWORD dwAttributes;
+
+  if (!IsVista() || fIsElevated)
+    return(FALSE);
+
+  // Read-only files can't be written by an administrator either
+  dwAttributes = GetFileAttributes(lpszFile);
+  if (dwAttributes != INVALID_FILE_ATTRIBUTES &&
+      (dwAttributes & (FILE_ATTRIBUTE_READONLY|FILE_ATTRIBUTE_DIRECTORY)))
+    return(FALSE);
+
+  return(TRUE);
+}
+
+// Starts the helper and waits for it. FALSE if the file was not written,
+// with *pbCancelled set if the user refused the request for elevation, else
+// with dwLastIOError set to the helper's error.
+BOOL ElevatedSave_Run(LPCWSTR lpszTemp,LPCWSTR lpszTarget,BOOL *pbCancelled)
+{
+  WCHAR tchModule[MAX_PATH];
+  WCHAR tchParam[2*MAX_PATH+64];
+  SHELLEXECUTEINFO sei;
+  DWORD dwExitCode = ERROR_GEN_FAILURE;
+
+  *pbCancelled = FALSE;
+
+  GetModuleFileName(NULL,tchModule,COUNTOF(tchModule));
+  wnsprintf(tchParam,COUNTOF(tchParam),L"%s \"%s\" \"%s\"",ELEVATEDSAVE_SWITCH,lpszTemp,lpszTarget);
+
+  ZeroMemory(&sei,sizeof(SHELLEXECUTEINFO));
+  sei.cbSize = sizeof(SHELLEXECUTEINFO);
+  sei.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI | /*SEE_MASK_NOASYNC*/0x00000100;
+  sei.hwnd = hwndMain;
+  sei.lpVerb = L"runas";
+  sei.lpFile = tchModule;
+  sei.lpParameters = tchParam;
+  sei.nShow = SW_HIDE;
+
+  if (!ShellExecuteEx(&sei)) {
+    dwLastIOError = GetLastError();
+    if (dwLastIOError == ERROR_CANCELLED)
+      *pbCancelled = TRUE;
+    return(FALSE);
+  }
+
+  if (!sei.hProcess) {
+    dwLastIOError = ERROR_GEN_FAILURE;
+    return(FALSE);
+  }
+
+  // Keep the window painted while waiting, but take no input
+  while (MsgWaitForMultipleObjects(1,&sei.hProcess,FALSE,INFINITE,QS_PAINT) == WAIT_OBJECT_0 + 1) {
+    MSG msg;
+    while (PeekMessage(&msg,NULL,0,0,PM_REMOVE|PM_QS_PAINT))
+      DispatchMessage(&msg);
+  }
+
+  GetExitCodeProcess(sei.hProcess,&dwExitCode);
+  CloseHandle(sei.hProcess);
+
+  dwLastIOError = dwExitCode;
+  return(dwExitCode == ERROR_SUCCESS);
 }
 
 

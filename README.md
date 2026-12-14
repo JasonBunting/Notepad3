@@ -22,6 +22,7 @@ This project is not affiliated with or endorsed by Florian Balmer. It is also un
 | Menu item to replace Windows Notepad | Done |
 | Dark mode for the editor, the main window and the menus | Done |
 | Markdown preview beside or instead of the source | Done |
+| Save files in protected folders with administrator rights | Done |
 
 ### Tabs
 
@@ -144,6 +145,16 @@ Ctrl+Shift+F12 (View > Markdown Preview > Next Mode) moves to the next mode. The
 - The preview never changes the text, encoding or line endings of the document.
 - Not included: selecting or copying text in the rendered view, scrolling the editor and preview together, Mermaid or other diagrams, syntax colouring in code blocks, SVG images, and printing or exporting the rendered view.
 - The Markdown is converted by md4c and laid out by litehtml (see Credits), drawn with Direct2D and DirectWrite; both libraries are built into the executable.
+
+### Saving with administrator rights
+
+When a file can't be saved because the user lacks the rights to write it, for example in `C:\Program Files` or `C:\Windows`, Notepad3 asks whether to save it with administrator rights. On Yes, Windows asks for permission, and the file is saved; the tab, its undo history and the other tabs stay as they are, and Notepad3 keeps running without administrator rights.
+
+- This applies to Save, Save As and Save Copy, also for a new file in a protected folder.
+- The text is first written to a temporary file in the user's temp folder, in the document's encoding and line endings. Notepad3 then starts a second copy of itself with administrator rights, `Notepad3.exe /elevatedsave "<temporary file>" "<target>"`, which copies the bytes into the target and exits; it reads no settings and shows no window. The temporary file is deleted afterwards.
+- An existing file is overwritten in place, so it keeps its permissions, owner and attributes.
+- Each such save asks for permission again. Choosing No, or refusing the Windows prompt, leaves the document unsaved without an error message.
+- It is not offered for read-only files (they still lead to Save As), or when Notepad3 already runs as administrator.
 
 ### Replacing Windows Notepad
 

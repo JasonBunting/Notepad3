@@ -451,6 +451,7 @@
 #define IDS_NPREPLACE_SET               50074
 #define IDS_NPREPLACE_UNSET             50075
 #define IDS_NPREPLACE_FAIL              50076
+#define IDS_ASK_SAVEELEVATED            50077
 #define IDS_CMDLINEHELP                 60000
 
 // Next default values for new objects

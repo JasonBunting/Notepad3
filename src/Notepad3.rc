@@ -1612,6 +1612,7 @@ BEGIN
     IDS_NPREPLACE_SET       "Open everything that starts Windows Notepad in Notepad3 instead?\n\nThis applies to all users of this computer and needs administrator rights. Windows will start this program file:\n%s\n\nIf that file is moved or deleted, Notepad will not start until this setting is turned off, or turned on again from the new place."
     IDS_NPREPLACE_UNSET     "Stop replacing Windows Notepad?\n\nWindows Notepad will start again as before. This needs administrator rights."
     IDS_NPREPLACE_FAIL      "The setting could not be changed."
+    IDS_ASK_SAVEELEVATED    "You don't have permission to save ""%s"".\n\nSave it with administrator rights? Windows will ask for permission. Only this save is done as administrator, Notepad3 keeps running as before."
 END
 
 STRINGTABLE
