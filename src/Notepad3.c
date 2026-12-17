@@ -5146,6 +5146,10 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case IDC_EDIT:
 
+      // A match found at the caret is gone with any change of the text
+      if (pnmh->code == SCN_MODIFIED && (scn->modificationType & (SC_MOD_INSERTTEXT|SC_MOD_DELETETEXT)))
+        EditFindForget(pnmh->hwndFrom);
+
       // Only track the modified state of background tabs
       if (pnmh->hwndFrom != hwndEdit) {
         DOCUMENT *pDoc = Doc_FromEdit(pnmh->hwndFrom);

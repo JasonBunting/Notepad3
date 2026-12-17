@@ -81,6 +81,7 @@ BOOL  EditConvertText(HWND,UINT,UINT,BOOL);
 BOOL  EditSetNewEncoding(HWND,int,int,BOOL,BOOL);
 char* EditGetClipboardText(HWND);
 WCHAR* EditGetClipboardTextW();
+void  EditFindForget(HWND);
 char* EditClipboardTextFor(HWND,LPCWSTR);
 WCHAR* EditGetClipboardReplace();
 BOOL  EditCopyAppend(HWND);

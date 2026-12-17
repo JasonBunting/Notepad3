@@ -5416,6 +5416,35 @@ static BOOL EditGetFindText(const DOCUMENT *pDoc,LPCEDITFINDREPLACE lpefr,
 //                   character further, as by EditEnumMatches(). FALSE if no
 //                   other match can follow in that direction.
 //
+// The empty match that a search selected last. A caret at the same place is
+// only a match that was found if nothing has changed since: the same editor,
+// position, search text and options, and no edits.
+static struct {
+  HWND hwnd;
+  int  cp;
+  int  fuFlags;
+  char szFind[3*512];
+} emptyFound;
+
+static void EditNoteFound(HWND hwnd,int fuFlags,const char *pszFind,int cpMin,int cpMax)
+{
+  if (cpMin == cpMax && (fuFlags & SCFIND_REGEXP) && lstrlenA(pszFind) < COUNTOF(emptyFound.szFind)) {
+    emptyFound.hwnd = hwnd;
+    emptyFound.cp = cpMin;
+    emptyFound.fuFlags = fuFlags;
+    lstrcpyA(emptyFound.szFind,pszFind);
+  }
+  else
+    emptyFound.hwnd = NULL;
+}
+
+// The text of the editor was changed
+void EditFindForget(HWND hwnd)
+{
+  if (emptyFound.hwnd == hwnd)
+    emptyFound.hwnd = NULL;
+}
+
 static BOOL EditFindFrom(HWND hwnd,int fuFlags,char *pszFind,BOOL bForward,int *pcpStart)
 {
   int cpSelStart = (int)SendMessage(hwnd,SCI_GETSELECTIONSTART,0,0);
@@ -5424,21 +5453,13 @@ static BOOL EditFindFrom(HWND hwnd,int fuFlags,char *pszFind,BOOL bForward,int *
   int cp = bForward ? cpSelEnd : cpSelStart;
 
   *pcpStart = cp;
-  // Only a regular expression can match an empty text; looking at the line
-  // of the caret is enough
-  if (cpSelStart == cpSelEnd && (fuFlags & SCFIND_REGEXP)) {
-    struct TextToFind ttf;
-    int iLine = (int)SendMessage(hwnd,SCI_LINEFROMPOSITION,cp,0);
-    ZeroMemory(&ttf,sizeof(ttf));
-    ttf.chrg.cpMin = cp;
-    ttf.chrg.cpMax = (int)SendMessage(hwnd,bForward ? SCI_GETLINEENDPOSITION : SCI_POSITIONFROMLINE,iLine,0);
-    ttf.lpstrText = pszFind;
-    if (SendMessage(hwnd,SCI_FINDTEXT,fuFlags,(LPARAM)&ttf) != -1 &&
-        ttf.chrgText.cpMin == cp && ttf.chrgText.cpMax == cp) {
-      if (bForward ? cp >= iLength : cp <= 0)
-        return FALSE;
-      *pcpStart = (int)SendMessage(hwnd,bForward ? SCI_POSITIONAFTER : SCI_POSITIONBEFORE,cp,0);
-    }
+  // Repeating the search after an empty match: one character on, so it
+  // isn't found again. A fresh search finds a match at the caret.
+  if (cpSelStart == cpSelEnd && emptyFound.hwnd == hwnd && emptyFound.cp == cp &&
+      emptyFound.fuFlags == fuFlags && lstrcmpA(emptyFound.szFind,pszFind) == 0) {
+    if (bForward ? cp >= iLength : cp <= 0)
+      return FALSE;
+    *pcpStart = (int)SendMessage(hwnd,bForward ? SCI_POSITIONAFTER : SCI_POSITIONBEFORE,cp,0);
   }
   return TRUE;
 }
@@ -5585,6 +5606,11 @@ static BOOL EditFindInTabs(LPCEDITFINDREPLACE lpefr,BOOL bForward)
     // The editor gets its size when it's shown, so scroll to the match after that
     DocActivate(pDoc);
     EditSelectEx(pDoc->hwndEdit,match.cpMin,match.cpMax);
+    {
+      char szFind[3*512];
+      if (EditGetFindText(pDoc,lpefr,szFind,COUNTOF(szFind)))
+        EditNoteFound(pDoc->hwndEdit,lpefr->fuFlags,szFind,match.cpMin,match.cpMax);
+    }
     return TRUE;
   }
 
@@ -5669,6 +5695,7 @@ BOOL EditFindNext(HWND hwnd,LPCEDITFINDREPLACE lpefr,BOOL fExtendSelection)
     EditSelectEx(hwnd,ttf.chrgText.cpMin,ttf.chrgText.cpMax);
   else
     EditSelectEx(hwnd,min(iSelAnchor,iSelPos),ttf.chrgText.cpMax);
+  EditNoteFound(hwnd,lpefr->fuFlags,szFind2,ttf.chrgText.cpMin,fExtendSelection ? -1 : ttf.chrgText.cpMax);
 
   return TRUE;
 
@@ -5744,6 +5771,7 @@ BOOL EditFindPrev(HWND hwnd,LPCEDITFINDREPLACE lpefr,BOOL fExtendSelection)
     EditSelectEx(hwnd,ttf.chrgText.cpMin,ttf.chrgText.cpMax);
   else
     EditSelectEx(hwnd,max(iSelPos,iSelAnchor),ttf.chrgText.cpMin);
+  EditNoteFound(hwnd,lpefr->fuFlags,szFind2,ttf.chrgText.cpMin,fExtendSelection ? -1 : ttf.chrgText.cpMax);
 
   return TRUE;
 
