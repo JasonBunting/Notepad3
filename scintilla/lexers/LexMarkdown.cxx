@@ -31,8 +31,10 @@
  *
  *  Changed for Notepad3, each place is marked with [Notepad3]:
  *  - Lines starting with three backticks delimit code blocks, like
- *    "~~~" does. The fence that opened a block is kept in the line
- *    state, as only the same kind of fence closes it.
+ *    "~~~" does. The fence that opened a block, its character and its
+ *    length, is kept in the line state: only a line of the same
+ *    character, at least as long, with only whitespace after it closes
+ *    the block. This applies to "~~~" as well.
  *  - The text of "#" headers is highlighted, not only the "#".
  *    A header needs a space after its "#" characters.
  *  - Underscores inside of words are not emphasis.
@@ -99,29 +101,43 @@ static inline bool IsInlineState(const int state) {
             state == SCE_MARKDOWN_STRIKEOUT);
 }
 
-// [Notepad3] Three or more backticks that are the first characters of their
-// line, apart from whitespace, with no further backtick on the line.
+// [Notepad3] Three or more fence characters (backticks or tildes) that are
+// the first characters of their line, apart from whitespace; after
+// backticks, no further backtick on the line. *pLen gets their number.
 // Returns 0 if this is not such a fence, 1 if only whitespace follows it
 // (it can open or close a block), 2 if text follows it (it can only open one)
-static int BacktickFence(const unsigned int docLength, StyleContext &sc) {
+static int FenceAt(const unsigned int docLength, StyleContext &sc, int ch, int *pLen) {
     int i = 0;
     while ((--i + (int)sc.currentPos) >= 0 && !IsNewline(sc.GetRelative(i))) {
         if (!IsASpaceOrTab(sc.GetRelative(i)))
             return 0;
     }
     unsigned int j = 0;
-    while (sc.currentPos + j < docLength && sc.GetRelative(j) == '`')
+    while (sc.currentPos + j < docLength && sc.GetRelative(j) == ch)
         ++j;
     if (j < 3)
         return 0;
+    *pLen = (int)j;
     int kind = 1;
     for (; sc.currentPos + j < docLength && !IsNewline(sc.GetRelative(j)); ++j) {
-        if (sc.GetRelative(j) == '`')
+        if (ch == '`' && sc.GetRelative(j) == '`')
             return 0;
         if (!IsASpaceOrTab(sc.GetRelative(j)))
             kind = 2;
     }
     return kind;
+}
+
+// [Notepad3] The fence of a code block as line state: its kind (1 for
+// tildes, 2 for backticks) and its length
+static inline int MakeFence(int kind, int len) {
+    return kind | (len << 2);
+}
+static inline int FenceKind(int fence) {
+    return fence & 3;
+}
+static inline int FenceLen(int fence) {
+    return fence >> 2;
 }
 
 // [Notepad3] True at the start of a line with nothing but whitespace
@@ -198,15 +214,15 @@ static void ColorizeMarkdownDoc(unsigned int startPos, int length, int initStyle
     // in the default state.
     bool freezeCursor = false;
 
-    // [Notepad3] The fence of the code block the lexer is in: 1 for "~~~",
-    // 2 for backticks, 0 if not known. Each line of a block has it as line state.
+    // [Notepad3] The fence of the code block the lexer is in, see MakeFence(),
+    // 0 if not known. Each line of a block has it as line state.
     const unsigned int docLength = styler.Length();
     int fence = 0;
     if (initStyle == SCE_MARKDOWN_CODEBK) {
         const int line = styler.GetLine(startPos);
         if (line > 0)
             fence = styler.GetLineState(line - 1);
-        if (fence != 1 && fence != 2)
+        if ((FenceKind(fence) != 1 && FenceKind(fence) != 2) || FenceLen(fence) < 3)
             fence = 0;
     }
 
@@ -222,9 +238,10 @@ static void ColorizeMarkdownDoc(unsigned int startPos, int length, int initStyle
                 sc.SetState(SCE_MARKDOWN_LINE_BEGIN);
         }
         // [Notepad3] A line of backticks opens a code block
-        if (sc.ch == '`' && sc.state != SCE_MARKDOWN_CODEBK && BacktickFence(docLength, sc)) {
+        int fenceLen = 0;
+        if (sc.ch == '`' && sc.state != SCE_MARKDOWN_CODEBK && FenceAt(docLength, sc, '`', &fenceLen)) {
             sc.SetState(SCE_MARKDOWN_CODEBK);
-            fence = 2;
+            fence = MakeFence(2, fenceLen);
             styler.SetLineState(styler.GetLine(sc.currentPos), fence);
             sc.Forward();
             continue;
@@ -300,9 +317,13 @@ static void ColorizeMarkdownDoc(unsigned int startPos, int length, int initStyle
                 sc.ForwardSetState(SCE_MARKDOWN_DEFAULT);
         }
         else if (sc.state == SCE_MARKDOWN_CODEBK) {
-            // [Notepad3] closed by the kind of fence that opened the block
-            if ((fence != 2 && sc.atLineStart && sc.Match("~~~")) ||
-                    (fence != 1 && sc.ch == '`' && BacktickFence(docLength, sc) == 1)) {
+            // [Notepad3] closed by a fence of the same character, at least as
+            // long as the one that opened the block, with nothing after it
+            int closeLen = 0;
+            if ((sc.ch == '~' || sc.ch == '`') &&
+                    FenceAt(docLength, sc, sc.ch, &closeLen) == 1 &&
+                    (fence == 0 ||
+                     (FenceKind(fence) == ((sc.ch == '~') ? 1 : 2) && closeLen >= FenceLen(fence)))) {
                 int i = 1;
                 while (!IsNewline(sc.GetRelative(i)) && sc.currentPos + i < endPos)
                     i++;
@@ -343,7 +364,9 @@ static void ColorizeMarkdownDoc(unsigned int startPos, int length, int initStyle
                 if (!HasPrevLineContent(sc)) {
                     sc.SetState(SCE_MARKDOWN_CODEBK);
                     // [Notepad3]
-                    fence = 1;
+                    int tildes = 3;
+                    FenceAt(docLength, sc, '~', &tildes);
+                    fence = MakeFence(1, tildes);
                     styler.SetLineState(styler.GetLine(sc.currentPos), fence);
                 }
                 else
