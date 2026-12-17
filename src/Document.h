@@ -84,6 +84,7 @@ typedef struct _document
   int        iBackup;                 // number of the backup file, 0 if there's none
   int        iBackupEncoding;         // at the time it was written
   int        iBackupOriginalEncoding;
+  FILESTAMP  fsBackup;                // the file stamp the backup goes with
 
   // Markdown preview (Preview.cpp)
   int        iPreviewMode;            // PREVIEW_SOURCE, PREVIEW_SPLIT or PREVIEW_RENDERED

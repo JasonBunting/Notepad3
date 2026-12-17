@@ -449,10 +449,17 @@ static BOOL Session_NeedsBackup(const DOCUMENT *pDoc)
   return(SendMessage(pDoc->hwndEdit,SCI_GETLENGTH,0,0) > 0);
 }
 
-// The text isn't what's in the backup, or only in another code page
+// The backup was written against another version of the file
+static BOOL Session_IsRebased(const DOCUMENT *pDoc)
+{
+  return(memcmp(&pDoc->fsBackup,&pDoc->fsFile,sizeof(FILESTAMP)) != 0);
+}
+
+// The text isn't what's in the backup, or only in another code page, or the
+// backup belongs to an older version of the file
 static BOOL Session_IsStale(const DOCUMENT *pDoc)
 {
-  return(!pDoc->iBackup || pDoc->bEdited ||
+  return(!pDoc->iBackup || pDoc->bEdited || Session_IsRebased(pDoc) ||
          (pDoc->iEncoding == CPI_DEFAULT) != (pDoc->iBackupEncoding == CPI_DEFAULT));
 }
 
@@ -558,19 +565,23 @@ void Session_DocEdited(DOCUMENT *pDoc)
 //
 static BOOL Session_WriteBackup(DOCUMENT *pDoc);
 
-// A backup is only valid next to the file stamp it was written with. After
-// the stamp has changed (the file was saved or reloaded, or the user kept the
-// text over a newer file), the old backup is detached: it is no longer
-// listed, and its file is deleted after the next manifest has been written
-// (Session_CleanUp()), never before. Text that still needs a backup gets a
-// new one at once, so it is never listed with the wrong stamp, nor missing.
+// A backup is always listed with the file stamp it was written against
+// (fsBackup), never with a newer one. After the stamp has changed (the file
+// was saved or reloaded, or the user kept the text over a newer file):
+// - text that matches the file needs no backup, the old one is detached and
+//   its file deleted after the next manifest has been written
+// - other text gets a new backup at once. Until that succeeds, the old backup
+//   stays listed with its old stamp, so after a crash recovery offers it as
+//   a version that conflicts with the file, rather than losing it.
 void Session_DocRebased(DOCUMENT *pDoc)
 {
   if (!pDoc)
     return;
-  pDoc->iBackup = 0;
-  pDoc->bEdited = FALSE;
-  if (iState == SESSION_ON && !bSuspended && !bRestoring && Session_NeedsBackup(pDoc)) {
+  if (!Session_NeedsBackup(pDoc)) {
+    pDoc->iBackup = 0;
+    pDoc->bEdited = FALSE;
+  }
+  else if (iState == SESSION_ON && !bSuspended && !bRestoring) {
     if (!Session_WriteBackup(pDoc))
       Session_DocEdited(pDoc);   // retried by the timer
   }
@@ -590,6 +601,7 @@ static BOOL Session_WriteBackup(DOCUMENT *pDoc)
   pDoc->iBackup = iNextBackup++;
   pDoc->iBackupEncoding = pDoc->iEncoding;
   pDoc->iBackupOriginalEncoding = pDoc->iOriginalEncoding;
+  pDoc->fsBackup = pDoc->fsFile;
   pDoc->bEdited = FALSE;
   return(TRUE);
 }
@@ -669,7 +681,8 @@ static LPWSTR Session_BuildManifest()
     BOOL bBackup = (pDoc->iBackup != 0);
     int iEncoding = pDoc->iEncoding;
     int iOriginalEncoding = pDoc->iOriginalEncoding;
-    FILESTAMP fs = pDoc->fsFile;
+    // A backup goes with the stamp it was written against
+    FILESTAMP fs = bBackup ? pDoc->fsBackup : pDoc->fsFile;
     int iTopLine = (int)SendMessage(hwnd,SCI_GETFIRSTVISIBLELINE,0,0);
     int iDocTopLine = (int)SendMessage(hwnd,SCI_DOCLINEFROMVISIBLE,iTopLine,0);
     WCHAR tch[64];
@@ -718,7 +731,8 @@ static LPWSTR Session_BuildManifest()
       wsprintf(tch,L"%08X%08X",fs.ftWrite.dwHighDateTime,fs.ftWrite.dwLowDateTime);
       p = Session_AddString(p,L"FileTime",tch);
     }
-    p = Session_AddInt(p,L"Modified",(bBackup && pDoc->bModified) ? 1 : 0);
+    // A backup of an older version differs from the file in any case
+    p = Session_AddInt(p,L"Modified",(bBackup && (pDoc->bModified || Session_IsRebased(pDoc))) ? 1 : 0);
     if (bBackup) {
       Session_GetBackupName(tch,pDoc->iBackup);
       p = Session_AddString(p,L"Backup",tch);
@@ -1091,6 +1105,7 @@ static BOOL Session_RestoreTab(LPCWSTR lpSection,BOOL *pbComplete,BOOL *pbUnread
     pDoc->iBackup = iBackup;
     pDoc->iBackupEncoding = pDoc->iEncoding;
     pDoc->iBackupOriginalEncoding = pDoc->iOriginalEncoding;
+    pDoc->fsBackup = pDoc->fsFile;
   }
   pDoc->bEdited = FALSE;
 
