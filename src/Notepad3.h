@@ -34,6 +34,7 @@
 //==== Data Type for WM_COPYDATA ==============================================
 #define DATA_NOTEPAD3_PARAMS 0xFB10
 #define DATA_NOTEPAD3_HASFILE 0xFB11 // data is a full path, TRUE if open in a tab
+#define DATA_NOTEPAD3_BLANKTAB 0xFB12 // no data, shows an empty untitled tab
 typedef struct np3params {
 
   int   flagFileSpecified;

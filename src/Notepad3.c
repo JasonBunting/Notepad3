@@ -308,6 +308,7 @@ void      DocActivate(DOCUMENT*);
 void      DocActivateNext(BOOL);
 void      EndTabWalk();
 BOOL      DocNew();
+BOOL      DocShowBlank();
 BOOL      DocClose(DOCUMENT*);
 BOOL      DocIsPristine(const DOCUMENT*);
 BOOL      QueryCloseWindow();
@@ -1253,6 +1254,10 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
         //bPendingChangeNotify = FALSE;
 
         SetDlgItemInt(hwnd,IDC_REUSELOCK,GetTickCount(),FALSE);
+
+        // Started again without a file
+        if (pcds->dwData == DATA_NOTEPAD3_BLANKTAB)
+          return(DocShowBlank());
 
         if (pcds->dwData == DATA_NOTEPAD3_PARAMS) {
           BOOL bOpened = TRUE;
@@ -7239,6 +7244,29 @@ BOOL DocNew()
 
 //=============================================================================
 //
+//  DocShowBlank() - Shows an empty untitled tab, reusing one if there is one
+//
+//
+BOOL DocShowBlank()
+{
+  int i;
+
+  if (DocIsPristine(pCurDoc))
+    return(TRUE);
+
+  for (i = 0; i < Doc_GetCount(); i++) {
+    DOCUMENT *pDoc = Doc_Get(i);
+    if (DocIsPristine(pDoc)) {
+      DocActivate(pDoc);
+      return(TRUE);
+    }
+  }
+  return(DocNew());
+}
+
+
+//=============================================================================
+//
 //  DocIsPristine() - Untitled and never edited, can be reused for a file
 //
 //
@@ -8107,13 +8135,15 @@ BOOL ActivatePrevInst()
     EnumWindows(EnumWndProc,(LPARAM)&er);
   hwndReuse = er.hwnd;
 
-  // No files, just activate
+  // No files, activate and show an empty tab, like a new window would
   if (cFileList == 0) {
+    COPYDATASTRUCT cds = { DATA_NOTEPAD3_BLANKTAB, 0, NULL };
     if (hwndReuse == NULL)
       return(FALSE);
     if (!IsWindowEnabled(hwndReuse))
       return(IDYES != MsgBox(MBYESNO,IDS_ERR_PREVWINDISABLED));
     ActivateTabsWindow(hwndReuse);
+    SendMessage(hwndReuse,WM_COPYDATA,(WPARAM)NULL,(LPARAM)&cds);
     return(TRUE);
   }
 

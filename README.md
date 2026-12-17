@@ -28,6 +28,7 @@ This project is not affiliated with or endorsed by Florian Balmer. It is also un
 ### Tabs
 
 - Each file opens in its own tab. File > New (Ctrl+N) opens a new tab, and opening a file that is already open switches to its tab.
+- Starting Notepad3 again without a file, such as from the Start menu, brings the open window forward with an empty new tab. An empty untitled tab that is already there is reused, so this never piles up blank tabs.
 - Starting the editor again, or opening a file from Explorer, adds a tab to the window that is already running. Alt+N, Alt+0 and the `/n` command-line switch still open a separate window.
 - Closing a modified tab asks to save. Closing the window doesn't, the tabs are back on the next start (see below).
 - A tab whose file changed on disk is marked, and you are asked about it when you switch to that tab.
