@@ -234,5 +234,19 @@ VOID MinimizeWndToTray(HWND hWnd);
 VOID RestoreWndFromTray(HWND hWnd);
 
 
+//==== Safe in-place save - see comments in Helpers.c =========================
+typedef struct _SAFESAVE {
+  HANDLE   hCopy;
+  WCHAR    szCopy[MAX_PATH];    // copy of the old contents, kept if restoring failed
+  FILETIME ftWrite;
+  BOOL     bTimes;
+  BOOL     bRestoreFailed;
+} SAFESAVE;
+
+DWORD SafeSave_Begin(HANDLE,LPCWSTR,SAFESAVE*);
+DWORD SafeSave_Write(HANDLE,LPCVOID,DWORD);
+DWORD SafeSave_End(HANDLE,SAFESAVE*,DWORD);
+
+
 
 ///   End of Helpers.h   \\\

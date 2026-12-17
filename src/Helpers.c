@@ -2496,5 +2496,166 @@ VOID RestoreWndFromTray(HWND hWnd)
 }
 
 
+//=============================================================================
+//
+//  Safe in-place save
+//
+//  A file is written in place, so it keeps its permissions, owner, hard links
+//  and attributes. Before it is truncated, its old contents are copied aside
+//  (a hidden temporary file in the same folder, or in the user's temporary
+//  folder if that one can't be written). If writing fails, the old contents
+//  are written back and the copy is deleted; it is only left behind if even
+//  that fails. The handle must have been opened for reading and writing.
+//
+//    SafeSave_Begin()   before the first change to the file
+//    SafeSave_Write()   for every write, checks for short writes
+//    SafeSave_End()     flushes the file, or puts the old contents back
+//
+
+#ifdef _DEBUG
+// Test hook: environment variable NP3_TEST_SAVEFAULT=write makes the first
+// write to a saved file stop halfway with ERROR_DISK_FULL
+static BOOL SafeSave_TestFault(LPCWSTR lpszWhat)
+{
+  WCHAR wch[32];
+  return(GetEnvironmentVariable(L"NP3_TEST_SAVEFAULT",wch,COUNTOF(wch)) &&
+         lstrcmpi(wch,lpszWhat) == 0);
+}
+#endif
+
+static DWORD SafeSave_CopyData(HANDLE hFrom,HANDLE hTo)
+{
+  BYTE *pBuf = LocalAlloc(LPTR,64*1024);
+  DWORD dwError = ERROR_SUCCESS;
+  DWORD cbRead, cbWritten;
+
+  if (!pBuf)
+    return(ERROR_NOT_ENOUGH_MEMORY);
+  while (dwError == ERROR_SUCCESS) {
+    if (!ReadFile(hFrom,pBuf,64*1024,&cbRead,NULL))
+      dwError = GetLastError();
+    else if (cbRead == 0)
+      break;
+    else if (!WriteFile(hTo,pBuf,cbRead,&cbWritten,NULL))
+      dwError = GetLastError();
+    else if (cbWritten != cbRead)
+      dwError = ERROR_DISK_FULL;
+  }
+  LocalFree(pBuf);
+  return(dwError);
+}
+
+static HANDLE SafeSave_CreateCopy(LPCWSTR lpszDir,LPWSTR lpszCopy)
+{
+  HANDLE h;
+  if (!GetTempFileName(lpszDir,L"np3",0,lpszCopy))
+    return(INVALID_HANDLE_VALUE);
+  h = CreateFile(lpszCopy,GENERIC_READ|GENERIC_WRITE,0,NULL,CREATE_ALWAYS,
+                 FILE_ATTRIBUTE_HIDDEN|FILE_ATTRIBUTE_NOT_CONTENT_INDEXED,NULL);
+  if (h == INVALID_HANDLE_VALUE)
+    DeleteFile(lpszCopy);
+  return(h);
+}
+
+DWORD SafeSave_Begin(HANDLE hFile,LPCWSTR lpszTarget,SAFESAVE *pss)
+{
+  LARGE_INTEGER liSize;
+  WCHAR tchDir[MAX_PATH];
+  DWORD dwError;
+
+  ZeroMemory(pss,sizeof(SAFESAVE));
+  pss->hCopy = INVALID_HANDLE_VALUE;
+  pss->bTimes = GetFileTime(hFile,NULL,NULL,&pss->ftWrite);
+
+  if (!GetFileSizeEx(hFile,&liSize))
+    return(GetLastError());
+  if (liSize.QuadPart == 0)
+    return(ERROR_SUCCESS);   // nothing to keep, an empty file is restored by truncating it
+
+  lstrcpyn(tchDir,lpszTarget,COUNTOF(tchDir));
+  PathRemoveFileSpec(tchDir);
+  pss->hCopy = SafeSave_CreateCopy(tchDir,pss->szCopy);
+  if (pss->hCopy == INVALID_HANDLE_VALUE &&
+      GetTempPath(COUNTOF(tchDir),tchDir))
+    pss->hCopy = SafeSave_CreateCopy(tchDir,pss->szCopy);
+  if (pss->hCopy == INVALID_HANDLE_VALUE) {
+    dwError = GetLastError();
+    pss->szCopy[0] = 0;
+    return(dwError ? dwError : ERROR_CANNOT_MAKE);
+  }
+
+  SetFilePointer(hFile,0,NULL,FILE_BEGIN);
+  dwError = SafeSave_CopyData(hFile,pss->hCopy);
+  if (dwError == ERROR_SUCCESS &&
+      SetFilePointer(hFile,0,NULL,FILE_BEGIN) == INVALID_SET_FILE_POINTER)
+    dwError = GetLastError();
+  if (dwError != ERROR_SUCCESS) {
+    // The file itself is untouched
+    CloseHandle(pss->hCopy);
+    DeleteFile(pss->szCopy);
+    pss->hCopy = INVALID_HANDLE_VALUE;
+    pss->szCopy[0] = 0;
+  }
+  return(dwError);
+}
+
+DWORD SafeSave_Write(HANDLE hFile,LPCVOID lpData,DWORD cbData)
+{
+  DWORD cbWritten = 0;
+
+#ifdef _DEBUG
+  if (cbData > 1 && SafeSave_TestFault(L"write")) {
+    WriteFile(hFile,lpData,cbData/2,&cbWritten,NULL);
+    return(ERROR_DISK_FULL);
+  }
+#endif
+
+  if (!WriteFile(hFile,lpData,cbData,&cbWritten,NULL))
+    return(GetLastError());
+  if (cbWritten != cbData)
+    return(ERROR_DISK_FULL);
+  return(ERROR_SUCCESS);
+}
+
+// dwError is the outcome of writing; returns it, or the error of the flush.
+// The handle stays open.
+DWORD SafeSave_End(HANDLE hFile,SAFESAVE *pss,DWORD dwError)
+{
+  if (dwError == ERROR_SUCCESS && !FlushFileBuffers(hFile))
+    dwError = GetLastError();
+
+  if (dwError != ERROR_SUCCESS) {
+    // Put the old contents back
+    DWORD dwRestore = ERROR_SUCCESS;
+    if (SetFilePointer(hFile,0,NULL,FILE_BEGIN) == INVALID_SET_FILE_POINTER)
+      dwRestore = GetLastError();
+    else if (pss->hCopy != INVALID_HANDLE_VALUE) {
+      if (SetFilePointer(pss->hCopy,0,NULL,FILE_BEGIN) == INVALID_SET_FILE_POINTER)
+        dwRestore = GetLastError();
+      else
+        dwRestore = SafeSave_CopyData(pss->hCopy,hFile);
+    }
+    if (dwRestore == ERROR_SUCCESS && !SetEndOfFile(hFile))
+      dwRestore = GetLastError();
+    if (dwRestore == ERROR_SUCCESS && !FlushFileBuffers(hFile))
+      dwRestore = GetLastError();
+    if (dwRestore == ERROR_SUCCESS && pss->bTimes)
+      SetFileTime(hFile,NULL,NULL,&pss->ftWrite);
+    pss->bRestoreFailed = (dwRestore != ERROR_SUCCESS);
+  }
+
+  if (pss->hCopy != INVALID_HANDLE_VALUE) {
+    CloseHandle(pss->hCopy);
+    pss->hCopy = INVALID_HANDLE_VALUE;
+    // Only kept if the old contents could not be put back
+    if (!pss->bRestoreFailed) {
+      DeleteFile(pss->szCopy);
+      pss->szCopy[0] = 0;
+    }
+  }
+  return(dwError);
+}
+
+
 
 ///   End of Helpers.c   \\\
