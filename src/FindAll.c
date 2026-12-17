@@ -478,6 +478,13 @@ void FindAll_DocClosed(const DOCUMENT *pDoc)
   SetWindowText(hwndHeader,wszHeader);
 }
 
+// Same as closing it: the rows are removed
+void FindAll_DocReset(const DOCUMENT *pDoc)
+{
+  if (pDoc)
+    FindAll_DocClosed(pDoc);
+}
+
 
 //=============================================================================
 //
