@@ -47,6 +47,7 @@ void Session_ShowNote();
 //==== Saving =================================================================
 void Session_Changed();              // tabs have changed, written soon
 void Session_DocEdited(DOCUMENT*);   // text has changed, written after a while
+void Session_DocRebased(DOCUMENT*);  // the file stamp has changed (saved, reloaded)
 BOOL Session_Commit();               // write now, except for recently edited text
 BOOL Session_Flush();                // write everything now
 void Session_WarnFailed();           // tell why that failed

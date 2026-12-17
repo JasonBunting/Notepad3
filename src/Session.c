@@ -556,6 +556,27 @@ void Session_DocEdited(DOCUMENT *pDoc)
 //
 //  Writing
 //
+static BOOL Session_WriteBackup(DOCUMENT *pDoc);
+
+// A backup is only valid next to the file stamp it was written with. After
+// the stamp has changed (the file was saved or reloaded, or the user kept the
+// text over a newer file), the old backup is detached: it is no longer
+// listed, and its file is deleted after the next manifest has been written
+// (Session_CleanUp()), never before. Text that still needs a backup gets a
+// new one at once, so it is never listed with the wrong stamp, nor missing.
+void Session_DocRebased(DOCUMENT *pDoc)
+{
+  if (!pDoc)
+    return;
+  pDoc->iBackup = 0;
+  pDoc->bEdited = FALSE;
+  if (iState == SESSION_ON && !bSuspended && !bRestoring && Session_NeedsBackup(pDoc)) {
+    if (!Session_WriteBackup(pDoc))
+      Session_DocEdited(pDoc);   // retried by the timer
+  }
+  Session_Changed();
+}
+
 static BOOL Session_WriteBackup(DOCUMENT *pDoc)
 {
   WCHAR tchName[32];
