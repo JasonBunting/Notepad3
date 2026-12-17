@@ -447,6 +447,12 @@ static void ColorizeMarkdownDoc(unsigned int startPos, int length, int initStyle
 
         // New state anywhere in doc
         if (sc.state == SCE_MARKDOWN_DEFAULT) {
+            // [Notepad3] A tilde fence on the first line of the document opens a
+            // code block, not strikeout: retry it at once as the start of a line
+            if (sc.atLineStart && sc.Match("~~~") && !HasPrevLineContent(sc)) {
+                sc.SetState(SCE_MARKDOWN_LINE_BEGIN);
+                continue;
+            }
             if (sc.atLineStart && sc.ch == '#') {
                 sc.SetState(SCE_MARKDOWN_LINE_BEGIN);
                 freezeCursor = true;
