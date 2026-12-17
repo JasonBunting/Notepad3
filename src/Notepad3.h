@@ -145,6 +145,7 @@ int  CreateDefaultIniFile(BOOL);
 void UpdateWindowTitle();
 void UpdateStatusbar();
 void UpdateToolbar();
+BOOL IsSourceLocked();     // the source can't be changed by commands now, see Notepad3.c
 void UpdateLineNumberWidth();
 
 

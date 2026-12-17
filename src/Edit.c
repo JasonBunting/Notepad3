@@ -293,6 +293,10 @@ void EditSetNewText(HWND hwnd,char* lpstrText,DWORD cbText)
   bFreezeAppTitle = TRUE;
   pCurDoc->iEOLsFound = EOLS_UNKNOWN;
 
+  // The document is replaced in place (File New, closing the last tab,
+  // opening or reloading a file): its Find All rows would point at other text
+  FindAll_DocReset(Doc_FromEdit(hwnd));
+
   if (SendMessage(hwnd,SCI_GETREADONLY,0,0))
     SendMessage(hwnd,SCI_SETREADONLY,FALSE,0);
 
@@ -440,21 +444,34 @@ BOOL EditSetNewEncoding(HWND hwnd,int iCurrentEncoding,int iNewEncoding,BOOL bNo
 //
 //  EditGetClipboardText()
 //
-char* EditGetClipboardText(HWND hwnd)
+// The text of the clipboard, NULL if there's none
+WCHAR* EditGetClipboardTextW()
 {
+  WCHAR *pwsz = NULL;
   HANDLE hmem;
-  WCHAR *pwch;
+
+  if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(hwndMain))
+    return NULL;
+
+  if ((hmem = GetClipboardData(CF_UNICODETEXT)) != NULL) {
+    WCHAR *pwch = GlobalLock(hmem);
+    if (pwch) {
+      pwsz = StrDupW(pwch);
+      GlobalUnlock(hmem);
+    }
+  }
+  CloseClipboard();
+  return pwsz;
+}
+
+// Text in the code page and with the line endings of an editor, as pasted
+char* EditClipboardTextFor(HWND hwnd,LPCWSTR pwch)
+{
   char  *pmch;
   char  *ptmp;
   int    wlen, mlen, mlen2;
   UINT   codepage;
   int    eolmode;
-
-  if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(GetParent(hwnd)))
-    return(NULL);
-
-  hmem = GetClipboardData(CF_UNICODETEXT);
-  pwch = GlobalLock(hmem);
 
   wlen = lstrlenW(pwch);
 
@@ -463,8 +480,9 @@ char* EditGetClipboardText(HWND hwnd)
 
   mlen = WideCharToMultiByte(codepage,0,pwch,wlen + 1,NULL,0,0,0) - 1;
   pmch = LocalAlloc(LPTR,mlen + 1);
-  if (pmch)
-    WideCharToMultiByte(codepage,0,pwch,wlen + 1,pmch,mlen + 1,NULL,NULL);
+  if (!pmch)
+    return(NULL);
+  WideCharToMultiByte(codepage,0,pwch,wlen + 1,pmch,mlen + 1,NULL,NULL);
 
   ptmp = LocalAlloc(LPTR,mlen * 2 + 1);
   if (ptmp) {
@@ -496,14 +514,39 @@ char* EditGetClipboardText(HWND hwnd)
 
     LocalFree(pmch);
     pmch = LocalAlloc(LPTR,mlen2 + 1);
-    lstrcpyA(pmch,ptmp);
+    if (pmch)
+      lstrcpyA(pmch,ptmp);
     LocalFree(ptmp);
   }
 
-  GlobalUnlock(hmem);
-  CloseClipboard();
-
   return(pmch);
+}
+
+char* EditGetClipboardText(HWND hwnd)
+{
+  WCHAR *pwch = EditGetClipboardTextW();
+  char  *pmch = NULL;
+  if (pwch) {
+    pmch = EditClipboardTextFor(hwnd,pwch);
+    LocalFree(pwch);
+  }
+  return(pmch);
+}
+
+// The replacement text "^c": the clipboard, read once for a whole Replace
+// (All), so every match, and every tab, gets the same text. NULL if there's
+// no text, after telling the user: nothing must be replaced then, or the
+// matches would be deleted.
+WCHAR* EditGetClipboardReplace()
+{
+  WCHAR *pwsz = EditGetClipboardTextW();
+  if (!pwsz || !*pwsz) {
+    if (pwsz)
+      LocalFree(pwsz);
+    MsgBox(MBWARN,IDS_REPLCLIP_NOTEXT);
+    return(NULL);
+  }
+  return(pwsz);
 }
 
 
@@ -1485,15 +1528,23 @@ BOOL EditSaveFile(
 
   char* lpData;
   DWORD cbData;
-  DWORD dwBytesWritten;
+  LPCVOID lpOut;        // what is written: lpPrefix, then lpOut
+  DWORD cbOut;
+  const char* lpPrefix = NULL;
+  DWORD cbPrefix = 0;
+  LPWSTR lpDataWide = NULL;
+  SAFESAVE ss;
+  DWORD dwError;
 
   BOOL  bElevated = FALSE;
   WCHAR tchElevatedTemp[MAX_PATH];
 
   *pbCancelDataLoss = FALSE;
 
+  // Read access is needed too: the old contents are copied aside before the
+  // file is truncated, see SafeSave_Begin()
   hFile = CreateFile(pszFile,
-                     GENERIC_WRITE,
+                     GENERIC_READ|GENERIC_WRITE,
                      FILE_SHARE_READ|FILE_SHARE_WRITE,
                      NULL,
                      OPEN_ALWAYS,
@@ -1509,7 +1560,7 @@ BOOL EditSaveFile(
     {
       dwAttributes = dwAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM);
       hFile = CreateFile(pszFile,
-                        GENERIC_WRITE,
+                        GENERIC_READ|GENERIC_WRITE,
                         FILE_SHARE_READ|FILE_SHARE_WRITE,
                         NULL,
                         OPEN_ALWAYS,
@@ -1534,7 +1585,7 @@ BOOL EditSaveFile(
     if (GetTempPath(COUNTOF(tchTempDir),tchTempDir) &&
         GetTempFileName(tchTempDir,L"np3",0,tchElevatedTemp)) {
       hFile = CreateFile(tchElevatedTemp,
-                         GENERIC_WRITE,
+                         GENERIC_READ|GENERIC_WRITE,
                          0,
                          NULL,
                          CREATE_ALWAYS,
@@ -1568,124 +1619,100 @@ BOOL EditSaveFile(
   lpData = GlobalAlloc(GPTR,cbData + 1);
   SendMessage(hwnd,SCI_GETTEXT,GlobalSize(lpData),(LPARAM)lpData);
 
-  if (cbData == 0) {
-    bWriteSuccess = SetEndOfFile(hFile);
-    dwLastIOError = GetLastError();
+  // The bytes to write are prepared first, the file is changed only after
+  // that, in one place below
+  lpOut = lpData;
+  cbOut = cbData;
+  bWriteSuccess = TRUE;
+
+  if (cbData == 0)
+    ;   // just truncated
+
+  else if (mEncoding[iEncoding].uFlags & NCP_UNICODE)
+  {
+    int cbDataWide;
+
+    lpDataWide = GlobalAlloc(GPTR,cbData * 2 + 16);
+    cbDataWide = MultiByteToWideChar(CP_UTF8,0,lpData,cbData,lpDataWide,(int)GlobalSize(lpDataWide)/sizeof(WCHAR));
+
+    if (mEncoding[iEncoding].uFlags & NCP_UNICODE_BOM) {
+      lpPrefix = (mEncoding[iEncoding].uFlags & NCP_UNICODE_REVERSE) ? "\xFE\xFF" : "\xFF\xFE";
+      cbPrefix = 2;
+    }
+
+    if (mEncoding[iEncoding].uFlags & NCP_UNICODE_REVERSE)
+      _swab((char*)lpDataWide,(char*)lpDataWide,cbDataWide * sizeof(WCHAR));
+
+    lpOut = lpDataWide;
+    cbOut = cbDataWide * sizeof(WCHAR);
   }
 
-  else {
-
-  // FIXME: move checks in front of disk file access
-  /*if ((mEncoding[iEncoding].uFlags & NCP_UNICODE) == 0 && (mEncoding[iEncoding].uFlags & NCP_UTF8_SIGN) == 0) {
-      BOOL bEncodingMismatch = TRUE;
-      FILEVARS fv;
-      FileVars_Init(lpData,cbData,&fv);
-      if (fv.mask & FV_ENCODING) {
-        int iAltEncoding;
-        if (FileVars_IsValidEncoding(&fv)) {
-          iAltEncoding = FileVars_GetEncoding(&fv);
-          if (iAltEncoding == iEncoding)
-            bEncodingMismatch = FALSE;
-          else if ((mEncoding[iAltEncoding].uFlags & NCP_UTF8) && (mEncoding[iEncoding].uFlags & NCP_UTF8))
-            bEncodingMismatch = FALSE;
-        }
-        if (bEncodingMismatch) {
-          Encoding_GetLabel(iAltEncoding);
-          Encoding_GetLabel(iEncoding);
-          InfoBox(0,L"MsgEncodingMismatch",IDS_ENCODINGMISMATCH,
-            mEncoding[iAltEncoding].wchLabel,
-            mEncoding[iEncoding].wchLabel);
-        }
-      }
-    }*/
-
-    if (mEncoding[iEncoding].uFlags & NCP_UNICODE)
-    {
-      LPWSTR lpDataWide;
-      int    cbDataWide;
-
-      SetEndOfFile(hFile);
-
-      lpDataWide = GlobalAlloc(GPTR,cbData * 2 + 16);
-      cbDataWide = MultiByteToWideChar(CP_UTF8,0,lpData,cbData,lpDataWide,(int)GlobalSize(lpDataWide)/sizeof(WCHAR));
-
-      if (mEncoding[iEncoding].uFlags & NCP_UNICODE_BOM) {
-        if (mEncoding[iEncoding].uFlags & NCP_UNICODE_REVERSE)
-          WriteFile(hFile,(LPCVOID)"\xFE\xFF",2,&dwBytesWritten,NULL);
-        else
-          WriteFile(hFile,(LPCVOID)"\xFF\xFE",2,&dwBytesWritten,NULL);
-      }
-
-      if (mEncoding[iEncoding].uFlags & NCP_UNICODE_REVERSE)
-        _swab((char*)lpDataWide,(char*)lpDataWide,cbDataWide * sizeof(WCHAR));
-
-      bWriteSuccess = WriteFile(hFile,lpDataWide,cbDataWide * sizeof(WCHAR),&dwBytesWritten,NULL);
-      dwLastIOError = GetLastError();
-
-      GlobalFree(lpDataWide);
-      GlobalFree(lpData);
+  else if (mEncoding[iEncoding].uFlags & NCP_UTF8)
+  {
+    if (mEncoding[iEncoding].uFlags & NCP_UTF8_SIGN) {
+      lpPrefix = "\xEF\xBB\xBF";
+      cbPrefix = 3;
     }
+  }
 
-    else if (mEncoding[iEncoding].uFlags & NCP_UTF8)
-    {
-      SetEndOfFile(hFile);
+  else if (mEncoding[iEncoding].uFlags & NCP_8BIT) {
 
-      if (mEncoding[iEncoding].uFlags & NCP_UTF8_SIGN)
-        WriteFile(hFile,(LPCVOID)"\xEF\xBB\xBF",3,&dwBytesWritten,NULL);
+    BOOL bCancelDataLoss = FALSE;
+    UINT uCodePage = mEncoding[iEncoding].uCodePage;
 
-      bWriteSuccess = WriteFile(hFile,lpData,cbData,&dwBytesWritten,NULL);
-      dwLastIOError = GetLastError();
+    int cbDataWide;
+    lpDataWide = GlobalAlloc(GPTR,cbData * 2 + 16);
+    cbDataWide = MultiByteToWideChar(CP_UTF8,0,lpData,cbData,lpDataWide,(int)GlobalSize(lpDataWide)/sizeof(WCHAR));
 
+    // Special cases: 42, 50220, 50221, 50222, 50225, 50227, 50229, 54936, 57002-11, 65000, 65001
+    if (uCodePage == CP_UTF7 || uCodePage == 54936) {
       GlobalFree(lpData);
+      lpData = GlobalAlloc(GPTR,GlobalSize(lpDataWide)*2);
     }
+    else
+      ZeroMemory(lpData,GlobalSize(lpData));
 
-    else if (mEncoding[iEncoding].uFlags & NCP_8BIT) {
-
-      BOOL bCancelDataLoss = FALSE;
-      UINT uCodePage = mEncoding[iEncoding].uCodePage;
-
-      LPWSTR lpDataWide = GlobalAlloc(GPTR,cbData * 2 + 16);
-      int    cbDataWide = MultiByteToWideChar(CP_UTF8,0,lpData,cbData,lpDataWide,(int)GlobalSize(lpDataWide)/sizeof(WCHAR));
-
-      // Special cases: 42, 50220, 50221, 50222, 50225, 50227, 50229, 54936, 57002-11, 65000, 65001
-      if (uCodePage == CP_UTF7 || uCodePage == 54936) {
-        GlobalFree(lpData);
-        lpData = GlobalAlloc(GPTR,GlobalSize(lpDataWide)*2);
-      }
-      else
-        ZeroMemory(lpData,GlobalSize(lpData));
-
-      if (uCodePage == CP_UTF7 || uCodePage == 54936)
-        cbData = WideCharToMultiByte(uCodePage,0,lpDataWide,cbDataWide,lpData,(int)GlobalSize(lpData),NULL,NULL);
-      else {
-        cbData = WideCharToMultiByte(uCodePage,WC_NO_BEST_FIT_CHARS,lpDataWide,cbDataWide,lpData,(int)GlobalSize(lpData),NULL,&bCancelDataLoss);
-        if (!bCancelDataLoss) {
-          cbData = WideCharToMultiByte(uCodePage,0,lpDataWide,cbDataWide,lpData,(int)GlobalSize(lpData),NULL,NULL);
-          bCancelDataLoss = FALSE;
-        }
-      }
-      GlobalFree(lpDataWide);
-
-      if (!bCancelDataLoss || InfoBox(MBOKCANCEL,L"MsgConv3",IDS_ERR_UNICODE2) == IDOK) {
-        SetEndOfFile(hFile);
-        bWriteSuccess = WriteFile(hFile,lpData,cbData,&dwBytesWritten,NULL);
-        dwLastIOError = GetLastError();
-      }
-      else {
-        bWriteSuccess = FALSE;
-        *pbCancelDataLoss = TRUE;
-      }
-
-      GlobalFree(lpData);
-    }
-
+    if (uCodePage == CP_UTF7 || uCodePage == 54936)
+      cbData = WideCharToMultiByte(uCodePage,0,lpDataWide,cbDataWide,lpData,(int)GlobalSize(lpData),NULL,NULL);
     else {
-      SetEndOfFile(hFile);
-      bWriteSuccess = WriteFile(hFile,lpData,cbData,&dwBytesWritten,NULL);
-      dwLastIOError = GetLastError();
-      GlobalFree(lpData);
+      cbData = WideCharToMultiByte(uCodePage,WC_NO_BEST_FIT_CHARS,lpDataWide,cbDataWide,lpData,(int)GlobalSize(lpData),NULL,&bCancelDataLoss);
+      if (!bCancelDataLoss) {
+        cbData = WideCharToMultiByte(uCodePage,0,lpDataWide,cbDataWide,lpData,(int)GlobalSize(lpData),NULL,NULL);
+        bCancelDataLoss = FALSE;
+      }
+    }
+
+    lpOut = lpData;
+    cbOut = cbData;
+
+    if (bCancelDataLoss && InfoBox(MBOKCANCEL,L"MsgConv3",IDS_ERR_UNICODE2) != IDOK) {
+      bWriteSuccess = FALSE;
+      *pbCancelDataLoss = TRUE;
     }
   }
+
+  // Write in place, after copying the old contents aside. If writing fails,
+  // the old contents are put back.
+  if (bWriteSuccess) {
+    dwError = SafeSave_Begin(hFile,bElevated ? tchElevatedTemp : pszFile,&ss);
+    if (dwError == ERROR_SUCCESS) {
+      if (!SetEndOfFile(hFile))
+        dwError = GetLastError();
+      if (dwError == ERROR_SUCCESS && cbPrefix)
+        dwError = SafeSave_Write(hFile,lpPrefix,cbPrefix);
+      if (dwError == ERROR_SUCCESS && cbOut)
+        dwError = SafeSave_Write(hFile,lpOut,cbOut);
+      dwError = SafeSave_End(hFile,&ss,dwError);
+      if (ss.bRestoreFailed)
+        MsgBox(MBWARN,IDS_ERR_SAVEKEPTCOPY,ss.szCopy[0] ? ss.szCopy : pszFile);
+    }
+    bWriteSuccess = (dwError == ERROR_SUCCESS);
+    dwLastIOError = dwError;
+  }
+
+  if (lpDataWide)
+    GlobalFree(lpDataWide);
+  GlobalFree(lpData);
 
   CloseHandle(hFile);
 
@@ -5220,22 +5247,23 @@ INT_PTR CALLBACK EditFindReplaceDlgProcW(HWND hwnd,UINT umsg,WPARAM wParam,LPARA
               FindAll_Run(lpefr);
               break;
 
+            // Not in Rendered Only, where the source isn't shown
             case IDC_REPLACE:
-              bReplaceInitialized = TRUE;
-              EditReplace(lpefr->hwnd,lpefr);
-              break;
-
             case IDC_REPLACEALL:
+            case IDC_REPLACEINSEL:
+              if (IsSourceLocked()) {
+                MessageBeep(MB_OK);
+                break;
+              }
               bReplaceInitialized = TRUE;
-              if (lpefr->bAllTabs && Doc_GetCount() > 1)
+              if (LOWORD(wParam) == IDC_REPLACE)
+                EditReplace(lpefr->hwnd,lpefr);
+              else if (LOWORD(wParam) == IDC_REPLACEINSEL)
+                EditReplaceAllInSelection(lpefr->hwnd,lpefr,TRUE);
+              else if (lpefr->bAllTabs && Doc_GetCount() > 1)
                 EditReplaceAllInTabs(hwnd,lpefr);
               else
                 EditReplaceAll(lpefr->hwnd,lpefr,TRUE);
-              break;
-
-            case IDC_REPLACEINSEL:
-              bReplaceInitialized = TRUE;
-              EditReplaceAllInSelection(lpefr->hwnd,lpefr,TRUE);
               break;
           }
           break;
@@ -5381,6 +5409,43 @@ static BOOL EditGetFindText(const DOCUMENT *pDoc,LPCEDITFINDREPLACE lpefr,
 
 //=============================================================================
 //
+//  EditFindFrom() - Where Find Next or Find Previous continues: from the end
+//                   or the start of the selection, but not at an empty match
+//                   (a regular expression like ^, $ or x*) that is selected
+//                   there already, it would be found again and again. Then one
+//                   character further, as by EditEnumMatches(). FALSE if no
+//                   other match can follow in that direction.
+//
+static BOOL EditFindFrom(HWND hwnd,int fuFlags,char *pszFind,BOOL bForward,int *pcpStart)
+{
+  int cpSelStart = (int)SendMessage(hwnd,SCI_GETSELECTIONSTART,0,0);
+  int cpSelEnd = (int)SendMessage(hwnd,SCI_GETSELECTIONEND,0,0);
+  int iLength = (int)SendMessage(hwnd,SCI_GETLENGTH,0,0);
+  int cp = bForward ? cpSelEnd : cpSelStart;
+
+  *pcpStart = cp;
+  // Only a regular expression can match an empty text; looking at the line
+  // of the caret is enough
+  if (cpSelStart == cpSelEnd && (fuFlags & SCFIND_REGEXP)) {
+    struct TextToFind ttf;
+    int iLine = (int)SendMessage(hwnd,SCI_LINEFROMPOSITION,cp,0);
+    ZeroMemory(&ttf,sizeof(ttf));
+    ttf.chrg.cpMin = cp;
+    ttf.chrg.cpMax = (int)SendMessage(hwnd,bForward ? SCI_GETLINEENDPOSITION : SCI_POSITIONFROMLINE,iLine,0);
+    ttf.lpstrText = pszFind;
+    if (SendMessage(hwnd,SCI_FINDTEXT,fuFlags,(LPARAM)&ttf) != -1 &&
+        ttf.chrgText.cpMin == cp && ttf.chrgText.cpMax == cp) {
+      if (bForward ? cp >= iLength : cp <= 0)
+        return FALSE;
+      *pcpStart = (int)SendMessage(hwnd,bForward ? SCI_POSITIONAFTER : SCI_POSITIONBEFORE,cp,0);
+    }
+  }
+  return TRUE;
+}
+
+
+//=============================================================================
+//
 //  EditFindInDoc() - Finds the first match from cpMin to cpMax, the last one if
 //                    cpMax is lower. Doesn't change the document or its view.
 //
@@ -5488,9 +5553,14 @@ static BOOL EditFindInTabs(LPCEDITFINDREPLACE lpefr,BOOL bForward)
     if (bWrapped && lpefr->bNoFindWrap)
       break;
 
-    if (i == 0)
-      cpMin = (int)SendMessage(pDoc->hwndEdit,
-                bForward ? SCI_GETSELECTIONEND : SCI_GETSELECTIONSTART,0,0);
+    // From the selection, past an empty match that is selected; at the end
+    // (or the start) of the document, on to the next tab
+    if (i == 0) {
+      char szFind[3*512];
+      if (!EditGetFindText(pDoc,lpefr,szFind,COUNTOF(szFind)) ||
+          !EditFindFrom(pDoc->hwndEdit,lpefr->fuFlags,szFind,bForward,&cpMin))
+        continue;
+    }
 
     if (!EditFindInDoc(pDoc,lpefr,cpMin,bForward ? iLength : 0,&match))
       continue;
@@ -5569,11 +5639,14 @@ BOOL EditFindNext(HWND hwnd,LPCEDITFINDREPLACE lpefr,BOOL fExtendSelection)
 
   ZeroMemory(&ttf,sizeof(ttf));
 
-  ttf.chrg.cpMin = (int)SendMessage(hwnd,SCI_GETSELECTIONEND,0,0);
   ttf.chrg.cpMax = (int)SendMessage(hwnd,SCI_GETLENGTH,0,0);
   ttf.lpstrText = szFind2;
 
-  iPos = (int)SendMessage(hwnd,SCI_FINDTEXT,lpefr->fuFlags,(LPARAM)&ttf);
+  // Not the empty match that is selected again
+  if (EditFindFrom(hwnd,lpefr->fuFlags,szFind2,TRUE,&ttf.chrg.cpMin))
+    iPos = (int)SendMessage(hwnd,SCI_FINDTEXT,lpefr->fuFlags,(LPARAM)&ttf);
+  else
+    iPos = -1;
 
   if (iPos == -1 && ttf.chrg.cpMin > 0 && !lpefr->bNoFindWrap && !fExtendSelection) {
     if (IDOK == InfoBox(MBOKCANCEL,L"MsgFindWrap1",IDS_FIND_WRAPFW)) {
@@ -5639,11 +5712,15 @@ BOOL EditFindPrev(HWND hwnd,LPCEDITFINDREPLACE lpefr,BOOL fExtendSelection)
 
   ZeroMemory(&ttf,sizeof(ttf));
 
-  ttf.chrg.cpMin = max(0,(int)SendMessage(hwnd,SCI_GETSELECTIONSTART,0,0));
   ttf.chrg.cpMax = 0;
   ttf.lpstrText = szFind2;
 
-  iPos = (int)SendMessage(hwnd,SCI_FINDTEXT,lpefr->fuFlags,(LPARAM)&ttf);
+  // Not the empty match that is selected again
+  if (EditFindFrom(hwnd,lpefr->fuFlags,szFind2,FALSE,&ttf.chrg.cpMin))
+    iPos = (int)SendMessage(hwnd,SCI_FINDTEXT,lpefr->fuFlags,(LPARAM)&ttf);
+  else
+    iPos = -1;
+  ttf.chrg.cpMin = max(0,ttf.chrg.cpMin);
 
   iLength = (int)SendMessage(hwnd,SCI_GETLENGTH,0,0);
   if (iPos == -1 && ttf.chrg.cpMin < iLength && !lpefr->bNoFindWrap && !fExtendSelection) {
@@ -5704,8 +5781,14 @@ BOOL EditReplace(HWND hwnd,LPCEDITFINDREPLACE lpefr)
   }
 
   if (lstrcmpA(lpefr->szReplace,"^c") == 0) {
+    WCHAR *pwszClip = EditGetClipboardReplace();
+    if (!pwszClip || !(pszReplace2 = EditClipboardTextFor(hwnd,pwszClip))) {
+      if (pwszClip)
+        LocalFree(pwszClip);
+      return FALSE;
+    }
+    LocalFree(pwszClip);
     iReplaceMsg = SCI_REPLACETARGET;
-    pszReplace2 = EditGetClipboardText(hwnd);
   }
   else {
     //lstrcpyA(szReplace2,lpefr->szReplace);
@@ -5897,8 +5980,15 @@ BOOL EditReplaceAll(HWND hwnd,LPCEDITFINDREPLACE lpefr,BOOL bShowInfo)
   }
 
   if (lstrcmpA(lpefr->szReplace,"^c") == 0) {
+    WCHAR *pwszClip = EditGetClipboardReplace();
+    if (!pwszClip || !(pszReplace2 = EditClipboardTextFor(hwnd,pwszClip))) {
+      if (pwszClip)
+        LocalFree(pwszClip);
+      EndWaitCursor();
+      return FALSE;
+    }
+    LocalFree(pwszClip);
     iReplaceMsg = SCI_REPLACETARGET;
-    pszReplace2 = EditGetClipboardText(hwnd);
   }
   else {
     //lstrcpyA(szReplace2,lpefr->szReplace);
@@ -5976,8 +6066,15 @@ BOOL EditReplaceAllInSelection(HWND hwnd,LPCEDITFINDREPLACE lpefr,BOOL bShowInfo
       (!lstrcmpA(szFind2,"$") || !lstrcmpA(szFind2,"^") || !lstrcmpA(szFind2,"^$")));
 
   if (lstrcmpA(lpefr->szReplace,"^c") == 0) {
+    WCHAR *pwszClip = EditGetClipboardReplace();
+    if (!pwszClip || !(pszReplace2 = EditClipboardTextFor(hwnd,pwszClip))) {
+      if (pwszClip)
+        LocalFree(pwszClip);
+      EndWaitCursor();
+      return FALSE;
+    }
+    LocalFree(pwszClip);
     iReplaceMsg = SCI_REPLACETARGET;
-    pszReplace2 = EditGetClipboardText(hwnd);
   }
   else {
     //lstrcpyA(szReplace2,lpefr->szReplace);
@@ -6134,27 +6231,6 @@ static char *EditWideToCodePage(LPCWSTR lpwsz,UINT cp)
 }
 
 
-// The text of the clipboard, NULL if there's none
-static WCHAR *EditGetClipboardTextW()
-{
-  WCHAR *pwsz = NULL;
-  HANDLE hmem;
-
-  if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(hwndMain))
-    return NULL;
-
-  if ((hmem = GetClipboardData(CF_UNICODETEXT)) != NULL) {
-    WCHAR *pwch = GlobalLock(hmem);
-    if (pwch) {
-      pwsz = StrDupW(pwch);
-      GlobalUnlock(hmem);
-    }
-  }
-  CloseClipboard();
-  return pwsz;
-}
-
-
 // The file name of a tab, the full path if another tab has the same name
 static void EditGetTabName(const DOCUMENT *pDoc,LPWSTR lpszName,int cchName)
 {
@@ -6253,11 +6329,15 @@ BOOL EditReplaceAllInTabs(HWND hwndDlg,LPCEDITFINDREPLACE lpefr)
     return FALSE;
   }
 
+  // One snapshot of the clipboard for all tabs, and nothing at all without text
+  if (bClip && !(pwszClip = EditGetClipboardReplace())) {
+    LocalFree(pTabs);
+    LocalFree(pszText);
+    return FALSE;
+  }
+
   bBusy = TRUE;
   BeginWaitCursor();
-
-  if (bClip)
-    pwszClip = EditGetClipboardTextW();
 
   // The matches are counted by replacing them in a copy of the text, in a
   // hidden editor that is never shown and has no parent to notify, so the
@@ -6297,16 +6377,14 @@ BOOL EditReplaceAllInTabs(HWND hwndDlg,LPCEDITFINDREPLACE lpefr)
     else if (pDoc->bChangePending)
       pTab->iSkip = RAT_CHANGED;
     else if (bClip) {
-      // Pasted as by Ctrl+V, with the line endings of this tab
-      char *psz = (pwszClip) ? EditWideToCodePage(pwszClip,cp) : NULL;
-      if (psz || !pwszClip) {
-        if (psz)
-          LocalFree(psz);
-        pTab->pszReplace = EditGetClipboardText(hwnd);
-        if (!pTab->pszReplace)
-          pTab->pszReplace = StrDupA("");
+      // The same snapshot for every tab, converted as by Ctrl+V to the code
+      // page and the line endings of this tab, for counting and replacing
+      char *psz = EditWideToCodePage(pwszClip,cp);
+      if (psz) {
+        LocalFree(psz);
+        pTab->pszReplace = EditClipboardTextFor(hwnd,pwszClip);
       }
-      else
+      if (!pTab->pszReplace)
         pTab->iSkip = RAT_ENCODING;
       pTab->iReplaceMsg = SCI_REPLACETARGET;
     }

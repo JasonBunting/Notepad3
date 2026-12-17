@@ -1617,6 +1617,8 @@ BEGIN
     IDS_NPREPLACE_UNSET     "Stop replacing Windows Notepad?\n\nWindows Notepad will start again as before. This needs administrator rights."
     IDS_NPREPLACE_FAIL      "The setting could not be changed."
     IDS_ASK_SAVEELEVATED    "You don't have permission to save ""%s"".\n\nSave it with administrator rights? Windows will ask for permission. Only this save is done as administrator, Notepad3 keeps running as before."
+    IDS_ERR_SAVEKEPTCOPY    "Saving failed, and the previous contents of the file could not be put back. They were kept in:\n%s"
+    IDS_REPLCLIP_NOTEXT     "The clipboard contains no text, so ""^c"" can't be used as the replacement. Nothing was replaced."
 END
 
 STRINGTABLE

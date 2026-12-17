@@ -536,12 +536,13 @@ BOOL InitApplication(HINSTANCE hInstance)
 //
 //  Command line options for one of several files: encoding, EOL mode, lexer
 //
-static void ApplyFileOptions()
+// bConvert: also the encoding and line ending options, which change the text
+static void ApplyFileOptions(BOOL bConvert)
 {
-  if (0 != flagSetEncoding)
+  if (bConvert && 0 != flagSetEncoding)
     SendMessage(hwndMain,WM_COMMAND,MAKELONG(IDM_ENCODING_ANSI + flagSetEncoding -1,1),0);
 
-  if (0 != flagSetEOLMode)
+  if (bConvert && 0 != flagSetEOLMode)
     SendMessage(hwndMain,WM_COMMAND,MAKELONG(IDM_LINEENDINGS_CRLF + flagSetEOLMode -1,1),0);
 
   if (flagLexerSpecified) {
@@ -740,8 +741,9 @@ HWND InitInstance(HINSTANCE hInstance,LPSTR pszCmdLine,int nCmdShow)
           lstrcpy(tchExcerpt,L"");
           UpdateWindowTitle();
         }
-        // Don't convert a restored tab
-        if (bOpened == FILELOAD_ALREADYOPEN || (!bOpened && i == cFileList-1)) {
+        // Don't convert a restored tab. The options stay for the files after
+        // it; only the last file's are applied below, to the current tab.
+        if (i == cFileList-1 && (bOpened == FILELOAD_ALREADYOPEN || !bOpened)) {
           flagSetEncoding = 0;
           flagSetEOLMode = 0;
           if (!bOpened && flagLexerSpecified) {
@@ -760,7 +762,7 @@ HWND InitInstance(HINSTANCE hInstance,LPSTR pszCmdLine,int nCmdShow)
 
         // The last file is handled below
         if (i < cFileList-1)
-          ApplyFileOptions();
+          ApplyFileOptions(!(bRestored && bOpened == FILELOAD_ALREADYOPEN));
       }
     }
     cFileList = 0;
@@ -1517,8 +1519,10 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
           if (Doc_GetIndex(pDoc) != -1) {
             // Don't tell about the same change again after a restart
-            if (pDoc->bFileDiffers)
+            if (pDoc->bFileDiffers) {
               GetFileStamp(pDoc->szCurFile,&pDoc->fsFile);
+              Session_DocRebased(pDoc);
+            }
             if (!pDoc->bRunningWatch)
               InstallFileWatching(pDoc);
             Session_Changed();
@@ -1529,6 +1533,11 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
       case WM_SESSIONNOTE:
         Session_ShowNote();
+        break;
+
+
+      case WM_PREVIEWFOCUS:
+        UpdateToolbar();
         break;
 
 
@@ -2231,6 +2240,40 @@ static BOOL SetNotepadReplacement(BOOL bSet)
 
 //=============================================================================
 //
+//  Commands that change the source text. While the rendered Markdown has the
+//  focus, or the source isn't shown at all, they are disabled: in the menus,
+//  on the toolbar and as shortcuts. Copy and Select All work on the preview.
+//
+static const int aSourceEditCmds[] = {
+  IDM_EDIT_UNDO,IDM_EDIT_REDO,IDM_EDIT_CUT,IDM_EDIT_PASTE,IDM_EDIT_SWAP,IDM_EDIT_CLEAR,
+  IDM_EDIT_MOVELINEUP,IDM_EDIT_MOVELINEDOWN,IDM_EDIT_DUPLICATELINE,IDM_EDIT_CUTLINE,
+  IDM_EDIT_REPLACE,IDM_EDIT_REPLACENEXT,
+  IDT_EDIT_UNDO,IDT_EDIT_REDO,IDT_EDIT_CUT,IDT_EDIT_PASTE,IDT_EDIT_REPLACE,IDT_EDIT_CLEAR,
+  CMD_CTRLENTER,CMD_CTRLBACK,CMD_CTRLDEL,CMD_TIMESTAMPS,CMD_STRINGIFY,CMD_STRINGIFY2,
+  CMD_EMBRACE,CMD_EMBRACE2,CMD_EMBRACE3,CMD_EMBRACE4,CMD_INCREASENUM,CMD_DECREASENUM
+};
+
+static BOOL IsSourceEditCmd(int iCmd)
+{
+  int i;
+  // Delete line ... Hex to char: the line, block, insert and conversion commands
+  if (iCmd >= IDM_EDIT_DELETELINE && iCmd <= IDM_EDIT_HEX2CHAR)
+    return(TRUE);
+  for (i = 0; i < COUNTOF(aSourceEditCmds); i++)
+    if (aSourceEditCmds[i] == iCmd)
+      return(TRUE);
+  return(FALSE);
+}
+
+BOOL IsSourceLocked()
+{
+  return(Preview_HasFocus() ||
+         (Preview_IsAvailable(pCurDoc) && pCurDoc->iPreviewMode == PREVIEW_RENDERED));
+}
+
+
+//=============================================================================
+//
 //  MsgInitMenu() - Handles WM_INITMENU
 //
 //
@@ -2479,6 +2522,13 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
   i = (lstrlen(szIniFile) > 0 || lstrlen(szIniFile2) > 0);
   EnableCmd(hmenu,IDM_VIEW_SAVESETTINGSNOW,i);
 
+  // The rendered Markdown has the focus, or the source isn't shown
+  if (IsSourceLocked()) {
+    for (i = IDM_EDIT_UNDO; i <= IDM_EDIT_SELTOPREV; i++)
+      if (IsSourceEditCmd(i))
+        EnableCmd(hmenu,i,FALSE);
+  }
+
 }
 
 
@@ -2489,6 +2539,12 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
 //
 LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 {
+
+  // Nothing changes text the user can't see, see IsSourceEditCmd()
+  if (IsSourceEditCmd(LOWORD(wParam)) && IsSourceLocked()) {
+    MessageBeep(MB_OK);
+    return(0);
+  }
 
   switch(LOWORD(wParam))
   {
@@ -6666,6 +6722,13 @@ void UpdateToolbar()
 
   CheckTool(IDT_VIEW_WORDWRAP,pCurDoc->fWordWrap);
 
+  // The rendered Markdown has the focus, or the source isn't shown
+  if (IsSourceLocked()) {
+    for (i = 0; i < COUNTOF(aSourceEditCmds); i++)
+      if (aSourceEditCmds[i] >= IDT_EDIT_UNDO && aSourceEditCmds[i] <= IDT_EDIT_CLEAR)
+        EnableTool(aSourceEditCmds[i],FALSE);
+  }
+
 }
 
 
@@ -7310,6 +7373,7 @@ BOOL FileIO(BOOL fLoad,LPCWSTR psz,BOOL bNoEncDetect,int *ienc,int *ieol,
     pCurDoc->fsFile = fs;
     pCurDoc->bFileDiffers = FALSE;
     pCurDoc->bSavePointLost = FALSE;
+    Session_DocRebased(pCurDoc);
   }
 
   dwFileAttributes = GetFileAttributes(psz);
@@ -7441,6 +7505,7 @@ BOOL FileLoad(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,LPCWSTR lp
         pCurDoc->bReadOnly = FALSE;
         EditSetNewText(hwndEdit,"",0);
         GetFileStamp(szFileName,&pCurDoc->fsFile);
+        Session_DocRebased(pCurDoc);
       }
     }
     else
@@ -8155,7 +8220,8 @@ BOOL RelaunchElevated() {
 //
 //  The helper reads no settings and shows no window. Its exit code is 0 or
 //  the Windows error code of the failure. The target is written in place, so
-//  an existing file keeps its permissions, owner and attributes.
+//  an existing file keeps its permissions, owner and attributes; its old
+//  contents are copied aside first and put back if the copy fails.
 //
 #define ELEVATEDSAVE_SWITCH L"/elevatedsave"
 
@@ -8163,15 +8229,17 @@ static DWORD ElevatedSave_Copy(LPCWSTR lpszTemp,LPCWSTR lpszTarget)
 {
   HANDLE hSrc, hDst;
   DWORD  dwError = ERROR_SUCCESS;
-  DWORD  cbRead, cbWritten;
+  DWORD  cbRead;
   BYTE  *pBuf;
+  SAFESAVE ss;
 
   hSrc = CreateFile(lpszTemp,GENERIC_READ,FILE_SHARE_READ,NULL,
                     OPEN_EXISTING,FILE_FLAG_SEQUENTIAL_SCAN,NULL);
   if (hSrc == INVALID_HANDLE_VALUE)
     return(GetLastError());
 
-  hDst = CreateFile(lpszTarget,GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,
+  // Read access too, for the copy of the old contents
+  hDst = CreateFile(lpszTarget,GENERIC_READ|GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,
                     OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
   // Same as EditSaveFile(): hidden or system files need these attributes
   if (hDst == INVALID_HANDLE_VALUE) {
@@ -8179,7 +8247,7 @@ static DWORD ElevatedSave_Copy(LPCWSTR lpszTemp,LPCWSTR lpszTarget)
     dwError = GetLastError();
     dwAttributes = GetFileAttributes(lpszTarget);
     if (dwAttributes != INVALID_FILE_ATTRIBUTES) {
-      hDst = CreateFile(lpszTarget,GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,
+      hDst = CreateFile(lpszTarget,GENERIC_READ|GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,
                         OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL |
                         (dwAttributes & (FILE_ATTRIBUTE_HIDDEN|FILE_ATTRIBUTE_SYSTEM)),NULL);
       if (hDst == INVALID_HANDLE_VALUE)
@@ -8194,26 +8262,42 @@ static DWORD ElevatedSave_Copy(LPCWSTR lpszTemp,LPCWSTR lpszTarget)
   }
 
   pBuf = LocalAlloc(LPTR,64*1024);
-  if (!pBuf)
-    dwError = ERROR_NOT_ENOUGH_MEMORY;
-  else if (!SetEndOfFile(hDst))
-    dwError = GetLastError();
-
-  while (dwError == ERROR_SUCCESS) {
-    if (!ReadFile(hSrc,pBuf,64*1024,&cbRead,NULL)) {
-      dwError = GetLastError();
-      break;
-    }
-    if (cbRead == 0)
-      break;
-    if (!WriteFile(hDst,pBuf,cbRead,&cbWritten,NULL))
-      dwError = GetLastError();
-    else if (cbWritten != cbRead)
-      dwError = ERROR_WRITE_FAULT;
+  if (!pBuf) {
+    CloseHandle(hDst);
+    CloseHandle(hSrc);
+    return(ERROR_NOT_ENOUGH_MEMORY);
   }
 
-  if (pBuf)
-    LocalFree(pBuf);
+  // The old contents are copied aside first, and put back if anything fails
+  // (see SafeSave_Begin() in Helpers.c); the target is written in place
+  dwError = SafeSave_Begin(hDst,lpszTarget,&ss);
+  if (dwError == ERROR_SUCCESS) {
+    if (!SetEndOfFile(hDst))
+      dwError = GetLastError();
+
+    while (dwError == ERROR_SUCCESS) {
+#ifdef _DEBUG
+      // Test hook, see SafeSave_TestFault() in Helpers.c
+      WCHAR wch[32];
+      if (GetEnvironmentVariable(L"NP3_TEST_SAVEFAULT",wch,COUNTOF(wch)) &&
+          lstrcmpi(wch,L"read") == 0) {
+        dwError = ERROR_READ_FAULT;
+        break;
+      }
+#endif
+      if (!ReadFile(hSrc,pBuf,64*1024,&cbRead,NULL)) {
+        dwError = GetLastError();
+        break;
+      }
+      if (cbRead == 0)
+        break;
+      dwError = SafeSave_Write(hDst,pBuf,cbRead);
+    }
+
+    dwError = SafeSave_End(hDst,&ss,dwError);
+  }
+
+  LocalFree(pBuf);
   if (!CloseHandle(hDst) && dwError == ERROR_SUCCESS)
     dwError = GetLastError();
   CloseHandle(hSrc);
