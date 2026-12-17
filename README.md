@@ -152,13 +152,20 @@ Ctrl+Shift+F12 (View > Markdown Preview > Next Mode) moves to the next mode. The
 - Not included: copying the rendered view with its formatting, finding text in it, scrolling the editor and preview together, Mermaid or other diagrams, syntax colouring in code blocks, SVG images, and printing or exporting the rendered view.
 - The Markdown is converted by md4c and laid out by litehtml (see Credits), drawn with Direct2D and DirectWrite; both libraries are built into the executable.
 
+### Saving safely
+
+A save never leaves a file half written.
+
+- The new text is written to a hidden temporary file in the same folder and flushed to disk, then swapped in for the old file in one step. The file keeps its attributes, permissions and creation time. If Notepad3 is ended or the disk fills up while writing, the old file is untouched.
+- A file with several names (hard links), a symbolic link, or a file another program holds open in a way that prevents the swap is written in place instead, so all its names keep pointing at it. Its old contents are copied aside first and put back if writing fails. Only if even that fails is the copy kept, and Notepad3 says where it is.
+
 ### Saving with administrator rights
 
 When a file can't be saved because the user lacks the rights to write it, for example in `C:\Program Files` or `C:\Windows`, Notepad3 asks whether to save it with administrator rights. On Yes, Windows asks for permission, and the file is saved; the tab, its undo history and the other tabs stay as they are, and Notepad3 keeps running without administrator rights.
 
 - This applies to Save, Save As and Save Copy, also for a new file in a protected folder.
 - The text is first written to a temporary file in the user's temp folder, in the document's encoding and line endings. Notepad3 then starts a second copy of itself with administrator rights, `Notepad3.exe /elevatedsave "<temporary file>" "<target>"`, which copies the bytes into the target and exits; it reads no settings and shows no window. The temporary file is deleted afterwards.
-- An existing file is overwritten in place, so it keeps its permissions, owner and attributes.
+- The target is written the same way as any other save, see Saving safely.
 - Each such save asks for permission again. Choosing No, or refusing the Windows prompt, leaves the document unsaved without an error message.
 - It is not offered for read-only files (they still lead to Save As), or when Notepad3 already runs as administrator.
 

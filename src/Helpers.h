@@ -236,6 +236,9 @@ VOID RestoreWndFromTray(HWND hWnd);
 
 //==== Safe in-place save - see comments in Helpers.c =========================
 typedef struct _SAFESAVE {
+  HANDLE   hStage;              // the new contents, swapped in at the end
+  WCHAR    szStage[MAX_PATH];
+  WCHAR    szTarget[MAX_PATH];
   HANDLE   hCopy;
   WCHAR    szCopy[MAX_PATH];    // copy of the old contents, kept if restoring failed
   FILETIME ftWrite;
@@ -244,8 +247,8 @@ typedef struct _SAFESAVE {
 } SAFESAVE;
 
 DWORD SafeSave_Begin(HANDLE,LPCWSTR,SAFESAVE*);
-DWORD SafeSave_Write(HANDLE,LPCVOID,DWORD);
-DWORD SafeSave_End(HANDLE,SAFESAVE*,DWORD);
+DWORD SafeSave_Write(SAFESAVE*,HANDLE,LPCVOID,DWORD);
+DWORD SafeSave_End(HANDLE*,SAFESAVE*,DWORD);
 
 
 

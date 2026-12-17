@@ -2498,23 +2498,34 @@ VOID RestoreWndFromTray(HWND hWnd)
 
 //=============================================================================
 //
-//  Safe in-place save
+//  Safe save
 //
-//  A file is written in place, so it keeps its permissions, owner, hard links
-//  and attributes. Before it is truncated, its old contents are copied aside
-//  (a hidden temporary file in the same folder, or in the user's temporary
-//  folder if that one can't be written). If writing fails, the old contents
-//  are written back and the copy is deleted; it is only left behind if even
-//  that fails. The handle must have been opened for reading and writing.
+//  Staged: the new contents are written to a hidden temporary file in the
+//  target's folder, flushed, and then swapped in with ReplaceFile(), which
+//  keeps the target's attributes, permissions and creation time. If the
+//  process stops while writing, the target is untouched. Used when the
+//  target is a plain file with a single name.
 //
-//    SafeSave_Begin()   before the first change to the file
+//  In place: for a file with hard links, a symbolic link, or when the swap is
+//  refused (another program has the file open without allowing that), the
+//  file is written in place, so it keeps its identity. Before it is
+//  truncated, its old contents are copied aside (a hidden temporary file in
+//  the same folder, or in the user's temporary folder if that one can't be
+//  written). If writing fails, the old contents are written back and the copy
+//  is deleted; it is only left behind if even that fails.
+//
+//  The handle must have been opened for reading and writing.
+//
+//    SafeSave_Begin()   before the first change, truncates an in-place target
 //    SafeSave_Write()   for every write, checks for short writes
-//    SafeSave_End()     flushes the file, or puts the old contents back
+//    SafeSave_End()     flushes and swaps, or puts the old contents back;
+//                       may close the target's handle
 //
 
 #ifdef _DEBUG
 // Test hook: environment variable NP3_TEST_SAVEFAULT=write makes the first
-// write to a saved file stop halfway with ERROR_DISK_FULL
+// write to a saved file stop halfway with ERROR_DISK_FULL, =hang stops it
+// halfway for good (the test ends the process), =inplace never stages
 static BOOL SafeSave_TestFault(LPCWSTR lpszWhat)
 {
   WCHAR wch[32];
@@ -2557,69 +2568,61 @@ static HANDLE SafeSave_CreateCopy(LPCWSTR lpszDir,LPWSTR lpszCopy)
   return(h);
 }
 
-DWORD SafeSave_Begin(HANDLE hFile,LPCWSTR lpszTarget,SAFESAVE *pss)
+static void SafeSave_GetDir(LPCWSTR lpszTarget,LPWSTR lpszDir)
+{
+  lstrcpyn(lpszDir,lpszTarget,MAX_PATH);
+  PathRemoveFileSpec(lpszDir);
+}
+
+static DWORD SafeSave_EndInPlace(HANDLE,SAFESAVE*,DWORD);
+
+// In place: copies the old contents aside, then truncates the file
+static DWORD SafeSave_BeginInPlace(HANDLE hFile,LPCWSTR lpszTarget,SAFESAVE *pss)
 {
   LARGE_INTEGER liSize;
   WCHAR tchDir[MAX_PATH];
   DWORD dwError;
 
-  ZeroMemory(pss,sizeof(SAFESAVE));
-  pss->hCopy = INVALID_HANDLE_VALUE;
   pss->bTimes = GetFileTime(hFile,NULL,NULL,&pss->ftWrite);
 
   if (!GetFileSizeEx(hFile,&liSize))
     return(GetLastError());
-  if (liSize.QuadPart == 0)
-    return(ERROR_SUCCESS);   // nothing to keep, an empty file is restored by truncating it
 
-  lstrcpyn(tchDir,lpszTarget,COUNTOF(tchDir));
-  PathRemoveFileSpec(tchDir);
-  pss->hCopy = SafeSave_CreateCopy(tchDir,pss->szCopy);
-  if (pss->hCopy == INVALID_HANDLE_VALUE &&
-      GetTempPath(COUNTOF(tchDir),tchDir))
+  // An empty file has nothing to keep, it is restored by truncating it
+  if (liSize.QuadPart > 0) {
+    SafeSave_GetDir(lpszTarget,tchDir);
     pss->hCopy = SafeSave_CreateCopy(tchDir,pss->szCopy);
-  if (pss->hCopy == INVALID_HANDLE_VALUE) {
+    if (pss->hCopy == INVALID_HANDLE_VALUE &&
+        GetTempPath(COUNTOF(tchDir),tchDir))
+      pss->hCopy = SafeSave_CreateCopy(tchDir,pss->szCopy);
+    if (pss->hCopy == INVALID_HANDLE_VALUE) {
+      dwError = GetLastError();
+      pss->szCopy[0] = 0;
+      return(dwError ? dwError : ERROR_CANNOT_MAKE);
+    }
+
+    SetFilePointer(hFile,0,NULL,FILE_BEGIN);
+    dwError = SafeSave_CopyData(hFile,pss->hCopy);
+    if (dwError != ERROR_SUCCESS) {
+      // The file itself is untouched
+      CloseHandle(pss->hCopy);
+      DeleteFile(pss->szCopy);
+      pss->hCopy = INVALID_HANDLE_VALUE;
+      pss->szCopy[0] = 0;
+      return(dwError);
+    }
+  }
+
+  if (SetFilePointer(hFile,0,NULL,FILE_BEGIN) == INVALID_SET_FILE_POINTER ||
+      !SetEndOfFile(hFile)) {
     dwError = GetLastError();
-    pss->szCopy[0] = 0;
-    return(dwError ? dwError : ERROR_CANNOT_MAKE);
+    return(SafeSave_EndInPlace(hFile,pss,dwError ? dwError : ERROR_WRITE_FAULT));
   }
-
-  SetFilePointer(hFile,0,NULL,FILE_BEGIN);
-  dwError = SafeSave_CopyData(hFile,pss->hCopy);
-  if (dwError == ERROR_SUCCESS &&
-      SetFilePointer(hFile,0,NULL,FILE_BEGIN) == INVALID_SET_FILE_POINTER)
-    dwError = GetLastError();
-  if (dwError != ERROR_SUCCESS) {
-    // The file itself is untouched
-    CloseHandle(pss->hCopy);
-    DeleteFile(pss->szCopy);
-    pss->hCopy = INVALID_HANDLE_VALUE;
-    pss->szCopy[0] = 0;
-  }
-  return(dwError);
-}
-
-DWORD SafeSave_Write(HANDLE hFile,LPCVOID lpData,DWORD cbData)
-{
-  DWORD cbWritten = 0;
-
-#ifdef _DEBUG
-  if (cbData > 1 && SafeSave_TestFault(L"write")) {
-    WriteFile(hFile,lpData,cbData/2,&cbWritten,NULL);
-    return(ERROR_DISK_FULL);
-  }
-#endif
-
-  if (!WriteFile(hFile,lpData,cbData,&cbWritten,NULL))
-    return(GetLastError());
-  if (cbWritten != cbData)
-    return(ERROR_DISK_FULL);
   return(ERROR_SUCCESS);
 }
 
-// dwError is the outcome of writing; returns it, or the error of the flush.
-// The handle stays open.
-DWORD SafeSave_End(HANDLE hFile,SAFESAVE *pss,DWORD dwError)
+// In place: flushes the file, or puts the old contents back
+static DWORD SafeSave_EndInPlace(HANDLE hFile,SAFESAVE *pss,DWORD dwError)
 {
   if (dwError == ERROR_SUCCESS && !FlushFileBuffers(hFile))
     dwError = GetLastError();
@@ -2656,6 +2659,162 @@ DWORD SafeSave_End(HANDLE hFile,SAFESAVE *pss,DWORD dwError)
   return(dwError);
 }
 
+// Can the target be replaced by another file? Not if it has other names
+// (hard links) or is a link itself, they would be separated from it.
+static BOOL SafeSave_CanStage(HANDLE hFile,LPCWSTR lpszTarget)
+{
+  BY_HANDLE_FILE_INFORMATION bhfi;
+  DWORD dwAttributes = GetFileAttributes(lpszTarget);
+
+#ifdef _DEBUG
+  if (SafeSave_TestFault(L"inplace"))
+    return(FALSE);
+#endif
+  if (dwAttributes == INVALID_FILE_ATTRIBUTES || (dwAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
+    return(FALSE);
+  if (!GetFileInformationByHandle(hFile,&bhfi))
+    return(FALSE);
+  return(bhfi.nNumberOfLinks == 1 && !(bhfi.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT));
+}
+
+DWORD SafeSave_Begin(HANDLE hFile,LPCWSTR lpszTarget,SAFESAVE *pss)
+{
+  ZeroMemory(pss,sizeof(SAFESAVE));
+  pss->hCopy = INVALID_HANDLE_VALUE;
+  pss->hStage = INVALID_HANDLE_VALUE;
+  lstrcpyn(pss->szTarget,lpszTarget,COUNTOF(pss->szTarget));
+
+  if (SafeSave_CanStage(hFile,lpszTarget)) {
+    WCHAR tchDir[MAX_PATH];
+    SafeSave_GetDir(lpszTarget,tchDir);
+    // Only in the same folder: ReplaceFile() works within a volume
+    pss->hStage = SafeSave_CreateCopy(tchDir,pss->szStage);
+    if (pss->hStage != INVALID_HANDLE_VALUE)
+      return(ERROR_SUCCESS);
+    pss->szStage[0] = 0;
+  }
+  return(SafeSave_BeginInPlace(hFile,lpszTarget,pss));
+}
+
+DWORD SafeSave_Write(SAFESAVE *pss,HANDLE hFile,LPCVOID lpData,DWORD cbData)
+{
+  DWORD cbWritten = 0;
+  HANDLE h = (pss->hStage != INVALID_HANDLE_VALUE) ? pss->hStage : hFile;
+
+#ifdef _DEBUG
+  if (cbData > 1 && SafeSave_TestFault(L"write")) {
+    WriteFile(h,lpData,cbData/2,&cbWritten,NULL);
+    return(ERROR_DISK_FULL);
+  }
+  if (cbData > 1 && SafeSave_TestFault(L"hang")) {
+    WriteFile(h,lpData,cbData/2,&cbWritten,NULL);
+    FlushFileBuffers(h);
+    Sleep(INFINITE);
+  }
+#endif
+
+  if (!WriteFile(h,lpData,cbData,&cbWritten,NULL))
+    return(GetLastError());
+  if (cbWritten != cbData)
+    return(ERROR_DISK_FULL);
+  return(ERROR_SUCCESS);
+}
+
+// Staged: swaps the written file in. If the swap is refused, the contents
+// are written in place instead.
+static DWORD SafeSave_EndStaged(HANDLE *phFile,SAFESAVE *pss,DWORD dwError)
+{
+  WCHAR tchDir[MAX_PATH];
+  WCHAR tchBackup[MAX_PATH];
+  BY_HANDLE_FILE_INFORMATION bhfi;
+  BOOL bInfo;
+
+  if (dwError == ERROR_SUCCESS && !FlushFileBuffers(pss->hStage))
+    dwError = GetLastError();
+
+  // The target is untouched
+  if (dwError != ERROR_SUCCESS) {
+    CloseHandle(pss->hStage);
+    pss->hStage = INVALID_HANDLE_VALUE;
+    DeleteFile(pss->szStage);
+    return(dwError);
+  }
+
+  // ReplaceFile() needs both files closed
+  bInfo = GetFileInformationByHandle(*phFile,&bhfi);
+  CloseHandle(*phFile);
+  *phFile = INVALID_HANDLE_VALUE;
+  CloseHandle(pss->hStage);
+  pss->hStage = INVALID_HANDLE_VALUE;
+
+  // The old file keeps a name of its own until the new one is in place
+  SafeSave_GetDir(pss->szTarget,tchDir);
+  tchBackup[0] = 0;
+  if (GetTempFileName(tchDir,L"np3",0,tchBackup))
+    DeleteFile(tchBackup);
+
+  if (tchBackup[0] && ReplaceFile(pss->szTarget,pss->szStage,tchBackup,0,NULL,NULL)) {
+    // Not the attributes of the temporary file
+    if (bInfo)
+      SetFileAttributes(pss->szTarget,bhfi.dwFileAttributes);
+    DeleteFile(tchBackup);
+    return(ERROR_SUCCESS);
+  }
+
+  dwError = GetLastError();
+
+  // A half-done swap: the old file only has the backup name
+  if (tchBackup[0] && GetFileAttributes(pss->szTarget) == INVALID_FILE_ATTRIBUTES &&
+      GetFileAttributes(tchBackup) != INVALID_FILE_ATTRIBUTES) {
+    if (!MoveFileEx(tchBackup,pss->szTarget,MOVEFILE_WRITE_THROUGH)) {
+      // The old contents are kept under the backup name
+      DeleteFile(pss->szStage);
+      lstrcpyn(pss->szCopy,tchBackup,COUNTOF(pss->szCopy));
+      pss->bRestoreFailed = TRUE;
+      return(dwError ? dwError : ERROR_UNABLE_TO_MOVE_REPLACEMENT);
+    }
+  }
+  else if (tchBackup[0])
+    DeleteFile(tchBackup);
+
+  // Write in place what was staged
+  pss->hStage = CreateFile(pss->szStage,GENERIC_READ,0,NULL,OPEN_EXISTING,FILE_FLAG_SEQUENTIAL_SCAN,NULL);
+  if (pss->hStage == INVALID_HANDLE_VALUE)
+    dwError = GetLastError();
+  else {
+    DWORD dwAttributes = GetFileAttributes(pss->szTarget);
+    HANDLE hFile = CreateFile(pss->szTarget,GENERIC_READ|GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,
+                     OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL | ((dwAttributes != INVALID_FILE_ATTRIBUTES) ?
+                     (dwAttributes & (FILE_ATTRIBUTE_HIDDEN|FILE_ATTRIBUTE_SYSTEM)) : 0),NULL);
+    if (hFile == INVALID_HANDLE_VALUE)
+      dwError = GetLastError();
+    else {
+      dwError = SafeSave_BeginInPlace(hFile,pss->szTarget,pss);
+      if (dwError == ERROR_SUCCESS) {
+        if (SetFilePointer(pss->hStage,0,NULL,FILE_BEGIN) == INVALID_SET_FILE_POINTER)
+          dwError = GetLastError();
+        else
+          dwError = SafeSave_CopyData(pss->hStage,hFile);
+        dwError = SafeSave_EndInPlace(hFile,pss,dwError);
+      }
+      *phFile = hFile;
+    }
+    CloseHandle(pss->hStage);
+    pss->hStage = INVALID_HANDLE_VALUE;
+  }
+  DeleteFile(pss->szStage);
+  return(dwError);
+}
+
+// dwError is the outcome of writing; returns it, or the error of the flush
+// or the swap. *phFile may have been closed (INVALID_HANDLE_VALUE) or
+// replaced by another handle to the target.
+DWORD SafeSave_End(HANDLE *phFile,SAFESAVE *pss,DWORD dwError)
+{
+  if (pss->hStage != INVALID_HANDLE_VALUE)
+    return(SafeSave_EndStaged(phFile,pss,dwError));
+  return(SafeSave_EndInPlace(*phFile,pss,dwError));
+}
 
 
 ///   End of Helpers.c   \\\

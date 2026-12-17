@@ -8302,13 +8302,11 @@ static DWORD ElevatedSave_Copy(LPCWSTR lpszTemp,LPCWSTR lpszTarget)
     return(ERROR_NOT_ENOUGH_MEMORY);
   }
 
-  // The old contents are copied aside first, and put back if anything fails
-  // (see SafeSave_Begin() in Helpers.c); the target is written in place
+  // Written to a new file that replaces the target, or in place with the old
+  // contents copied aside and put back if anything fails (see SafeSave_Begin()
+  // in Helpers.c)
   dwError = SafeSave_Begin(hDst,lpszTarget,&ss);
   if (dwError == ERROR_SUCCESS) {
-    if (!SetEndOfFile(hDst))
-      dwError = GetLastError();
-
     while (dwError == ERROR_SUCCESS) {
 #ifdef _DEBUG
       // Test hook, see SafeSave_TestFault() in Helpers.c
@@ -8325,14 +8323,14 @@ static DWORD ElevatedSave_Copy(LPCWSTR lpszTemp,LPCWSTR lpszTarget)
       }
       if (cbRead == 0)
         break;
-      dwError = SafeSave_Write(hDst,pBuf,cbRead);
+      dwError = SafeSave_Write(&ss,hDst,pBuf,cbRead);
     }
 
-    dwError = SafeSave_End(hDst,&ss,dwError);
+    dwError = SafeSave_End(&hDst,&ss,dwError);
   }
 
   LocalFree(pBuf);
-  if (!CloseHandle(hDst) && dwError == ERROR_SUCCESS)
+  if (hDst != INVALID_HANDLE_VALUE && !CloseHandle(hDst) && dwError == ERROR_SUCCESS)
     dwError = GetLastError();
   CloseHandle(hSrc);
 

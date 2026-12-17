@@ -1541,8 +1541,8 @@ BOOL EditSaveFile(
 
   *pbCancelDataLoss = FALSE;
 
-  // Read access is needed too: the old contents are copied aside before the
-  // file is truncated, see SafeSave_Begin()
+  // Read access is needed too: for an in-place save the old contents are
+  // copied aside before the file is truncated, see SafeSave_Begin()
   hFile = CreateFile(pszFile,
                      GENERIC_READ|GENERIC_WRITE,
                      FILE_SHARE_READ|FILE_SHARE_WRITE,
@@ -1691,18 +1691,17 @@ BOOL EditSaveFile(
     }
   }
 
-  // Write in place, after copying the old contents aside. If writing fails,
-  // the old contents are put back.
+  // Written to a new file that replaces the old one, or in place after
+  // copying the old contents aside (see SafeSave_Begin() in Helpers.c). If
+  // writing fails, the old contents stay or are put back.
   if (bWriteSuccess) {
     dwError = SafeSave_Begin(hFile,bElevated ? tchElevatedTemp : pszFile,&ss);
     if (dwError == ERROR_SUCCESS) {
-      if (!SetEndOfFile(hFile))
-        dwError = GetLastError();
-      if (dwError == ERROR_SUCCESS && cbPrefix)
-        dwError = SafeSave_Write(hFile,lpPrefix,cbPrefix);
+      if (cbPrefix)
+        dwError = SafeSave_Write(&ss,hFile,lpPrefix,cbPrefix);
       if (dwError == ERROR_SUCCESS && cbOut)
-        dwError = SafeSave_Write(hFile,lpOut,cbOut);
-      dwError = SafeSave_End(hFile,&ss,dwError);
+        dwError = SafeSave_Write(&ss,hFile,lpOut,cbOut);
+      dwError = SafeSave_End(&hFile,&ss,dwError);
       if (ss.bRestoreFailed)
         MsgBox(MBWARN,IDS_ERR_SAVEKEPTCOPY,ss.szCopy[0] ? ss.szCopy : pszFile);
     }
@@ -1714,7 +1713,8 @@ BOOL EditSaveFile(
     GlobalFree(lpDataWide);
   GlobalFree(lpData);
 
-  CloseHandle(hFile);
+  if (hFile != INVALID_HANDLE_VALUE)
+    CloseHandle(hFile);
 
   if (bElevated) {
     if (bWriteSuccess)
