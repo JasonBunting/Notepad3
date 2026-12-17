@@ -1983,8 +1983,10 @@ long BuiltinRegex::FindText(Document *doc, int minPos, int maxPos, const char *s
 		if (success) {
 			pos = search.bopat[0];
 			lenRet = search.eopat[0] - search.bopat[0];
-			if (increment == -1) {
-				// Check for the last match on this line.
+			// Check for the last match on this line. Not for a pattern anchored
+			// at the start of the line: the search below starts in the middle
+			// of the line, where RESearch would match ^ again (Notepad3).
+			if (increment == -1 && s[0] != '^') {
 				int repetitions = 1000;	// Break out of infinite loop
 				while (success && (search.eopat[0] <= endOfLine) && (repetitions--)) {
 					success = search.Execute(di, pos+1, endOfLine);
