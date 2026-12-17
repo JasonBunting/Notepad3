@@ -26,6 +26,8 @@ extern "C" {
 #define PREVIEW_RENDERED  2   // the preview only
 #define PREVIEW_MODES     3
 
+#define WM_PREVIEWFOCUS   (WM_USER+5)   // posted to the main window when the preview gets or loses the focus
+
 extern HWND hwndPreview;
 extern int  iPreviewSplit;    // width of the editor in Side by Side, percent
 extern int  iPreviewZoom;     // text size of the preview, percent

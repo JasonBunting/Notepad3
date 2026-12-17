@@ -85,6 +85,9 @@ extern RECT rcEdit;
 #define PROP_BAR      L"Notepad3PreviewBar"       // height of the bar for web images in pixels
 #define PROP_WEBIMGS  L"Notepad3PreviewWebImages" // number of web images downloaded and decoded
 #define PROP_SELLEN   L"Notepad3PreviewSelection"  // number of characters selected
+#define PROP_IMGKB    L"Notepad3PreviewImageKB"    // decoded size of all cached images, KiB
+#define PROP_IMGNOTES L"Notepad3PreviewImageNotes" // images replaced by a note in the last parse
+#define PROP_SELPAINT L"Notepad3PreviewSelPainted" // boxes of the selection drawn by the last paint
 
 
 //=============================================================================
@@ -213,24 +216,37 @@ struct PreviewFont {
   std::unordered_map<std::string,float> *pWidths;   // kept across renders, see widthCache
 };
 
+// Why an image is shown as a note instead
+#define IMG_NOTE_NONE      0
+#define IMG_NOTE_TOOLARGE  1   // its decoded size is over IMG_MAXDECODED (cx, cy are set)
+#define IMG_NOTE_FILESIZE  2   // a local file over IMG_MAXFILE (cbFile is set)
+#define IMG_NOTE_NOROOM    3   // would not fit into WEB_MAXCACHE now (cx, cy are set)
+
 struct PreviewImage {
   IWICBitmapSource *pSource;   // 32bppPBGRA, NULL if it could not be decoded
   ID2D1Bitmap      *pBitmap;   // for the current render target
   UINT cx, cy;
   FILETIME ft;
+  int    iNote;                // IMG_NOTE_*, when pSource is NULL
+  UINT64 cbFile;
+  UINT   uGen;                 // the last parse that used it, see uImageGen
 };
 
 // Images on the web, by URL. They are kept while the program runs.
 struct WebImage {
-  int   state;          // 0 loading, 1 loaded, 2 failed
+  int   state;          // 0 loading, 1 loaded (or a note), 2 failed,
+                        // 3 redirected to a site that is not allowed (blockedHost)
   DWORD dwTick;         // of the failure
   PreviewImage img;
+  std::string blockedHost;
 };
 
 struct WebJob {
   std::string  url;     // the key in webImages
   std::wstring wurl;
   std::vector<BYTE> data;
+  std::vector<std::string> allowed;   // vAllowed when it started, for redirects
+  std::string  blockedHost;           // a redirect went to this site, which is not allowed
 };
 
 static std::map<std::string,WebImage> webImages;
@@ -239,7 +255,10 @@ static std::vector<std::string> vSessionAllowed;   // those that could not be wr
 static std::vector<std::string> vBlocked;          // sites of the shown document that are not allowed
 static std::set<const DOCUMENT*> setBarHidden;     // tabs whose bar was dismissed
 static size_t cbWeb = 0;                           // decoded size of webImages
+static size_t cbLocal = 0;                         // decoded size of pc.images
 static int    cWebLoaded = 0;
+static UINT   uImageGen = 1;                       // counts the parses, see PreviewImage.uGen
+static int    cImageNotes = 0;                     // in the last parse
 
 class PreviewContainer : public litehtml::document_container
 {
@@ -362,6 +381,7 @@ void PreviewContainer::ClearImages()
     if (i.second.pSource) i.second.pSource->Release();
   }
   images.clear();
+  cbLocal = 0;
 }
 
 ID2D1SolidColorBrush *PreviewContainer::Brush(const litehtml::web_color &c)
@@ -633,8 +653,11 @@ void PreviewContainer::del_clip()
 //  Downloads run on worker threads, without cookies or credentials.
 
 #define WEB_MAXBYTES   (16*1024*1024)    // of one download
-#define WEB_MAXCACHE   (192*1024*1024)   // decoded, then the cache is emptied
+#define WEB_MAXCACHE   (192*1024*1024)   // decoded, web and local images together
 #define WEB_RETRY      60000             // ms until a failed download is tried again
+#define WEB_MAXREDIRECTS 5               // followed for one image, each to an allowed site
+#define IMG_MAXDECODED ((UINT64)50*1024*1024)   // of one image: width * height * 4
+#define IMG_MAXFILE    ((UINT64)50*1024*1024)   // of a local image file
 
 static void LoadAllowedHosts()
 {
@@ -658,9 +681,9 @@ static void LoadAllowedHosts()
   }
 }
 
-static bool IsHostAllowed(const std::string &host)
+static bool IsHostIn(const std::vector<std::string> &list,const std::string &host)
 {
-  for (const std::string &e : vAllowed) {
+  for (const std::string &e : list) {
     if (e == "*" || e == host)
       return true;
     if (host.size() > e.size() && host[host.size() - e.size() - 1] == '.' &&
@@ -668,6 +691,11 @@ static bool IsHostAllowed(const std::string &host)
       return true;
   }
   return false;
+}
+
+static bool IsHostAllowed(const std::string &host)
+{
+  return IsHostIn(vAllowed,host);
 }
 
 // Adds a site to the list in the settings file; without one, until the program ends
@@ -718,9 +746,15 @@ static std::string HostOf(const std::wstring &wurl)
   return WideToUtf8(tchHost,lstrlen(tchHost));
 }
 
-static DWORD WINAPI WebThread(LPVOID pv)
+// One GET request, redirects are not followed. The body of a 200 response
+// goes to data, at most WEB_MAXBYTES. false if there is no complete response.
+struct HttpReply {
+  DWORD dwStatus;
+  std::wstring location;   // of a redirect, as sent: may be relative
+};
+
+static bool HttpGet(const std::wstring &wurl,HttpReply &r,std::vector<BYTE> &data)
 {
-  WebJob *job = (WebJob*)pv;
   bool ok = false;
   URL_COMPONENTS uc;
   WCHAR tchHost[256] = L"";
@@ -729,43 +763,195 @@ static DWORD WINAPI WebThread(LPVOID pv)
   uc.lpszHostName = tchHost;
   uc.dwHostNameLength = COUNTOF(tchHost);
   uc.dwUrlPathLength = (DWORD)-1;    // a pointer into the URL: the path and the query
-  if (WinHttpCrackUrl(job->wurl.c_str(),0,0,&uc)) {
-    HINTERNET hSession = WinHttpOpen(L"Notepad3",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0);
-    if (!hSession)
-      hSession = WinHttpOpen(L"Notepad3",WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0);
-    if (hSession) {
-      WinHttpSetTimeouts(hSession,10000,10000,15000,15000);
-      HINTERNET hConnect = WinHttpConnect(hSession,tchHost,uc.nPort,0);
-      HINTERNET hRequest = hConnect ? WinHttpOpenRequest(hConnect,L"GET",
-        (uc.lpszUrlPath && *uc.lpszUrlPath) ? uc.lpszUrlPath : L"/",NULL,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,
-        (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0) : NULL;
-      if (hRequest) {
-        DWORD dw = WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION;
-        WinHttpSetOption(hRequest,WINHTTP_OPTION_DISABLE_FEATURE,&dw,sizeof(dw));
-        DWORD dwStatus = 0, cb = sizeof(dwStatus);
-        if (WinHttpSendRequest(hRequest,WINHTTP_NO_ADDITIONAL_HEADERS,0,WINHTTP_NO_REQUEST_DATA,0,0,0) &&
-            WinHttpReceiveResponse(hRequest,NULL) &&
-            WinHttpQueryHeaders(hRequest,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,WINHTTP_HEADER_NAME_BY_INDEX,&dwStatus,&cb,WINHTTP_NO_HEADER_INDEX) &&
-            dwStatus == 200) {
+  r.dwStatus = 0;
+  r.location.clear();
+  data.clear();
+  if (!WinHttpCrackUrl(wurl.c_str(),0,0,&uc))
+    return false;
+  HINTERNET hSession = WinHttpOpen(L"Notepad3",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0);
+  if (!hSession)
+    hSession = WinHttpOpen(L"Notepad3",WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0);
+  if (!hSession)
+    return false;
+  WinHttpSetTimeouts(hSession,10000,10000,15000,15000);
+  HINTERNET hConnect = WinHttpConnect(hSession,tchHost,uc.nPort,0);
+  HINTERNET hRequest = hConnect ? WinHttpOpenRequest(hConnect,L"GET",
+    (uc.lpszUrlPath && *uc.lpszUrlPath) ? uc.lpszUrlPath : L"/",NULL,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,
+    (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0) : NULL;
+  if (hRequest) {
+    DWORD dw = WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION;
+    WinHttpSetOption(hRequest,WINHTTP_OPTION_DISABLE_FEATURE,&dw,sizeof(dw));
+    // Every site is checked before it is contacted, see WebThread()
+    dw = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+    if (WinHttpSetOption(hRequest,WINHTTP_OPTION_REDIRECT_POLICY,&dw,sizeof(dw))) {
+      DWORD cb = sizeof(r.dwStatus);
+      if (WinHttpSendRequest(hRequest,WINHTTP_NO_ADDITIONAL_HEADERS,0,WINHTTP_NO_REQUEST_DATA,0,0,0) &&
+          WinHttpReceiveResponse(hRequest,NULL) &&
+          WinHttpQueryHeaders(hRequest,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,WINHTTP_HEADER_NAME_BY_INDEX,&r.dwStatus,&cb,WINHTTP_NO_HEADER_INDEX)) {
+        if (r.dwStatus >= 300 && r.dwStatus < 400) {
+          WCHAR tchLoc[2048];
+          cb = sizeof(tchLoc);
+          if (WinHttpQueryHeaders(hRequest,WINHTTP_QUERY_LOCATION,WINHTTP_HEADER_NAME_BY_INDEX,tchLoc,&cb,WINHTTP_NO_HEADER_INDEX))
+            r.location = tchLoc;
+          ok = true;
+        }
+        else if (r.dwStatus == 200) {
           std::vector<BYTE> buf(32768);
           ok = true;
           for (;;) {
             DWORD n = 0;
-            if (!WinHttpReadData(hRequest,buf.data(),(DWORD)buf.size(),&n) || job->data.size() + n > WEB_MAXBYTES) {
+            if (!WinHttpReadData(hRequest,buf.data(),(DWORD)buf.size(),&n) || data.size() + n > WEB_MAXBYTES) {
               ok = false;
               break;
             }
             if (!n)
               break;
-            job->data.insert(job->data.end(),buf.begin(),buf.begin() + n);
+            data.insert(data.end(),buf.begin(),buf.begin() + n);
           }
         }
-        WinHttpCloseHandle(hRequest);
+        else
+          ok = true;
       }
-      if (hConnect) WinHttpCloseHandle(hConnect);
-      WinHttpCloseHandle(hSession);
+    }
+    WinHttpCloseHandle(hRequest);
+  }
+  if (hConnect) WinHttpCloseHandle(hConnect);
+  WinHttpCloseHandle(hSession);
+  if (!ok)
+    data.clear();
+  return ok;
+}
+
+#ifdef _DEBUG
+static std::string ReadTextFile(LPCWSTR lpszFile)
+{
+  std::string s;
+  HANDLE h = CreateFileW(lpszFile,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,OPEN_EXISTING,0,NULL);
+  if (h != INVALID_HANDLE_VALUE) {
+    DWORD cb = GetFileSize(h,NULL), cbRead = 0;
+    if (cb != INVALID_FILE_SIZE && cb <= WEB_MAXBYTES) {
+      s.resize(cb);
+      if (!ReadFile(h,cb ? &s[0] : NULL,cb,&cbRead,NULL))
+        cbRead = 0;
+      s.resize(cbRead);
+    }
+    CloseHandle(h);
+  }
+  return s;
+}
+
+// Test hook: with the environment variable NP3_TEST_WEBMOCK naming a file,
+// no request goes to the network. Each line of the file is
+//   <url> <status> <location of a redirect, or the file with the body of a 200>
+// and other URLs get 404. NP3_TEST_WEBLOG names a file that gets every
+// requested URL, one per line.
+static bool MockGet(const std::wstring &wurl,HttpReply &r,std::vector<BYTE> &data,LPCWSTR lpszMock)
+{
+  WCHAR tchLog[MAX_PATH];
+  if (GetEnvironmentVariableW(L"NP3_TEST_WEBLOG",tchLog,COUNTOF(tchLog))) {
+    HANDLE h = CreateFileW(tchLog,FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,OPEN_ALWAYS,0,NULL);
+    if (h != INVALID_HANDLE_VALUE) {
+      std::string line = WideToUtf8(wurl.c_str(),(int)wurl.size()) + "\n";
+      DWORD cb;
+      WriteFile(h,line.data(),(DWORD)line.size(),&cb,NULL);
+      CloseHandle(h);
     }
   }
+  r.dwStatus = 404;
+  r.location.clear();
+  data.clear();
+  std::string url = WideToUtf8(wurl.c_str(),(int)wurl.size());
+  std::string mock = ReadTextFile(lpszMock);
+  size_t i = 0;
+  while (i < mock.size()) {
+    size_t j = mock.find('\n',i);
+    if (j == std::string::npos)
+      j = mock.size();
+    std::string line = mock.substr(i,j - i);
+    i = j + 1;
+    while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
+      line.pop_back();
+    size_t a = line.find(' '), c = (a == std::string::npos) ? a : line.find(' ',a + 1);
+    if (c == std::string::npos || line.compare(0,a,url) != 0 || a != url.size())
+      continue;
+    r.dwStatus = (DWORD)atoi(line.substr(a + 1,c - a - 1).c_str());
+    std::wstring arg = Utf8ToWide(line.substr(c + 1).c_str());
+    if (r.dwStatus >= 300 && r.dwStatus < 400)
+      r.location = arg;
+    else if (r.dwStatus == 200) {
+      std::string body = ReadTextFile(arg.c_str());
+      data.assign(body.begin(),body.end());
+    }
+    break;
+  }
+  return true;
+}
+#endif
+
+static bool WebGet(const std::wstring &wurl,HttpReply &r,std::vector<BYTE> &data)
+{
+#ifdef _DEBUG
+  WCHAR tchMock[MAX_PATH];
+  if (GetEnvironmentVariableW(L"NP3_TEST_WEBMOCK",tchMock,COUNTOF(tchMock)))
+    return MockGet(wurl,r,data,tchMock);
+#endif
+  return HttpGet(wurl,r,data);
+}
+
+static bool IsHttps(const std::wstring &wurl)
+{
+  return _wcsnicmp(wurl.c_str(),L"https://",8) == 0;
+}
+
+// Downloads an image. Redirects are followed by hand, at most
+// WEB_MAXREDIRECTS, and only to sites that are allowed: another site stops
+// the download, and is offered in the bar (job->blockedHost). So are loops,
+// and a redirect from https to http.
+static DWORD WINAPI WebThread(LPVOID pv)
+{
+  WebJob *job = (WebJob*)pv;
+  bool ok = false;
+  std::wstring wurl = job->wurl;
+  std::set<std::wstring> seen;
+  seen.insert(wurl);
+
+  for (int iHop = 0; ; iHop++) {
+    HttpReply r;
+    if (!WebGet(wurl,r,job->data))
+      break;
+    if (r.dwStatus == 200) {
+      ok = true;
+      break;
+    }
+    if (!(r.dwStatus == 301 || r.dwStatus == 302 || r.dwStatus == 303 || r.dwStatus == 307 || r.dwStatus == 308) ||
+        r.location.empty() || iHop >= WEB_MAXREDIRECTS)
+      break;
+
+    // Relative to the URL that answered
+    WCHAR tchNext[2048];
+    DWORD cch = COUNTOF(tchNext);
+    if (FAILED(UrlCombineW(wurl.c_str(),r.location.c_str(),tchNext,&cch,0)))
+      break;
+    std::wstring next = tchNext;
+    size_t f = next.find(L'#');
+    if (f != std::wstring::npos)
+      next.erase(f);
+    if (_wcsnicmp(next.c_str(),L"http://",7) != 0 && !IsHttps(next))
+      break;
+    if (IsHttps(wurl) && !IsHttps(next))
+      break;                      // no downgrade
+    if (!seen.insert(next).second)
+      break;                      // a loop
+    std::string host = HostOf(next);
+    if (host.empty())
+      break;
+    if (!IsHostIn(job->allowed,host)) {
+      job->blockedHost = host;
+      break;
+    }
+    wurl = next;
+  }
+
   if (!ok)
     job->data.clear();
   if (!hwndPreview || !PostMessage(hwndPreview,WM_PREVIEW_IMAGE,0,(LPARAM)job))
@@ -779,9 +965,19 @@ PreviewImage *PreviewContainer::GetWebImage(const std::string &url)
 {
   auto it = webImages.find(url);
   if (it != webImages.end()) {
+    it->second.img.uGen = uImageGen;
     if (it->second.state == 1)
       return &it->second.img;
-    if (it->second.state == 0 || GetTickCount() - it->second.dwTick < WEB_RETRY)
+    // Redirected to a site that is not allowed: in the bar like the others,
+    // tried again once it is allowed
+    if (it->second.state == 3) {
+      if (!IsHostAllowed(it->second.blockedHost)) {
+        if (std::find(vBlocked.begin(),vBlocked.end(),it->second.blockedHost) == vBlocked.end())
+          vBlocked.push_back(it->second.blockedHost);
+        return NULL;
+      }
+    }
+    else if (it->second.state == 0 || GetTickCount() - it->second.dwTick < WEB_RETRY)
       return NULL;
     webImages.erase(it);
   }
@@ -799,10 +995,12 @@ PreviewImage *PreviewContainer::GetWebImage(const std::string &url)
     return NULL;
   }
 
-  WebImage wi = { 0,0,{ NULL,NULL,0,0,{ 0,0 } } };
+  WebImage wi = {};
+  wi.img.uGen = uImageGen;
   WebJob *job = new WebJob;
   job->url = url;
   job->wurl = wurl;
+  job->allowed = vAllowed;
   if (!QueueUserWorkItem(WebThread,job,WT_EXECUTELONGFUNCTION)) {
     delete job;
     wi.state = 2;
@@ -821,7 +1019,13 @@ static bool WebImageArrived(WebJob *job)
     WebImage &wi = it->second;
     wi.state = 2;
     wi.dwTick = GetTickCount();
-    if (!job->data.empty() && pc.pWIC) {
+    if (!job->blockedHost.empty()) {
+      // Parsed again, which puts the site into the bar
+      wi.state = 3;
+      wi.blockedHost = job->blockedHost;
+      bLoaded = true;
+    }
+    else if (!job->data.empty() && pc.pWIC) {
       IStream *pStream = SHCreateMemStream(job->data.data(),(UINT)job->data.size());
       IWICBitmapDecoder *pDecoder = NULL;
       if (pStream && SUCCEEDED(pc.pWIC->CreateDecoderFromStream(pStream,NULL,WICDecodeMetadataCacheOnLoad,&pDecoder)))
@@ -834,6 +1038,11 @@ static bool WebImageArrived(WebJob *job)
         cWebLoaded++;
         bLoaded = true;
       }
+      // Too large: a note is shown, the download is not repeated
+      else if (wi.img.iNote != IMG_NOTE_NONE) {
+        wi.state = 1;
+        bLoaded = true;
+      }
     }
   }
   delete job;
@@ -843,6 +1052,13 @@ static bool WebImageArrived(WebJob *job)
 // Empties the cache when it has grown large. Downloads under way are kept.
 static void TrimWebImages()
 {
+  // Images that had no room may fit for another document
+  for (auto it = webImages.begin(); it != webImages.end(); ) {
+    if (it->second.state == 1 && it->second.img.iNote == IMG_NOTE_NOROOM)
+      it = webImages.erase(it);
+    else
+      ++it;
+  }
   if (cbWeb <= WEB_MAXCACHE)
     return;
   for (auto it = webImages.begin(); it != webImages.end(); ) {
@@ -908,18 +1124,68 @@ std::wstring PreviewContainer::ResolvePath(const char *src)
   return tch;
 }
 
-// Decodes the first frame now, the source may change or go away
+// Makes room for cb more bytes of decoded images by dropping images that the
+// shown document doesn't use (any more). false if that isn't enough.
+static bool MakeImageRoom(UINT64 cb)
+{
+  if (cbWeb + cbLocal + cb <= WEB_MAXCACHE)
+    return true;
+  for (auto &i : webImages) {
+    PreviewImage &img = i.second.img;
+    if (i.second.state == 1 && img.pSource && img.uGen != uImageGen) {
+      if (img.pBitmap) img.pBitmap->Release();
+      img.pSource->Release();
+      img.pBitmap = NULL;
+      img.pSource = NULL;
+      cbWeb -= (size_t)img.cx * img.cy * 4;
+      // Not downloaded again for this document, see TrimWebImages()
+      img.iNote = IMG_NOTE_NOROOM;
+      if (cbWeb + cbLocal + cb <= WEB_MAXCACHE)
+        return true;
+    }
+  }
+  for (auto it = pc.images.begin(); it != pc.images.end(); ) {
+    PreviewImage &img = it->second;
+    if (img.pSource && img.uGen != uImageGen) {
+      if (img.pBitmap) img.pBitmap->Release();
+      img.pSource->Release();
+      cbLocal -= (size_t)img.cx * img.cy * 4;
+      it = pc.images.erase(it);
+      if (cbWeb + cbLocal + cb <= WEB_MAXCACHE)
+        return true;
+    }
+    else
+      ++it;
+  }
+  return false;
+}
+
+// Decodes the first frame now, the source may change or go away. Not if its
+// decoded size is over IMG_MAXDECODED, or there's no room for it: the size is
+// read before anything is converted or allocated, and img gets a note.
 void PreviewContainer::Decode(IWICBitmapDecoder *pDecoder,PreviewImage &img)
 {
   IWICBitmapFrameDecode *pFrame = NULL;
   IWICFormatConverter *pConv = NULL;
-  if (SUCCEEDED(pDecoder->GetFrame(0,&pFrame)) &&
+  UINT cx = 0, cy = 0;
+  if (SUCCEEDED(pDecoder->GetFrame(0,&pFrame)) && SUCCEEDED(pFrame->GetSize(&cx,&cy))) {
+    UINT64 cb = (UINT64)cx * cy * 4;
+    if (cb > IMG_MAXDECODED || !MakeImageRoom(cb)) {
+      img.cx = cx;
+      img.cy = cy;
+      img.iNote = (cb > IMG_MAXDECODED) ? IMG_NOTE_TOOLARGE : IMG_NOTE_NOROOM;
+      pFrame->Release();
+      return;
+    }
+  }
+  if (pFrame &&
       SUCCEEDED(pWIC->CreateFormatConverter(&pConv)) &&
       SUCCEEDED(pConv->Initialize(pFrame,GUID_WICPixelFormat32bppPBGRA,WICBitmapDitherTypeNone,NULL,0.f,WICBitmapPaletteTypeMedianCut))) {
     IWICBitmap *pBitmap = NULL;
     if (SUCCEEDED(pWIC->CreateBitmapFromSource(pConv,WICBitmapCacheOnLoad,&pBitmap))) {
       img.pSource = pBitmap;
       pBitmap->GetSize(&img.cx,&img.cy);
+      img.iNote = IMG_NOTE_NONE;
     }
   }
   if (pConv) pConv->Release();
@@ -942,18 +1208,31 @@ PreviewImage *PreviewContainer::GetImage(const char *src)
 
   auto it = images.find(path);
   if (it != images.end()) {
-    if (CompareFileTime(&it->second.ft,&fad.ftLastWriteTime) == 0)
+    // One that had no room is tried again once per parse, there may be room now
+    if (CompareFileTime(&it->second.ft,&fad.ftLastWriteTime) == 0 &&
+        (it->second.iNote != IMG_NOTE_NOROOM || it->second.uGen == uImageGen)) {
+      it->second.uGen = uImageGen;
       return &it->second;
+    }
     if (it->second.pBitmap) it->second.pBitmap->Release();
-    if (it->second.pSource) it->second.pSource->Release();
+    if (it->second.pSource) {
+      it->second.pSource->Release();
+      cbLocal -= (size_t)it->second.cx * it->second.cy * 4;
+    }
     images.erase(it);
   }
 
   PreviewImage img = { NULL,NULL,0,0,fad.ftLastWriteTime };
+  img.uGen = uImageGen;
+  img.cbFile = ((UINT64)fad.nFileSizeHigh << 32) | fad.nFileSizeLow;
   IWICBitmapDecoder *pDecoder = NULL;
-  if (pWIC && SUCCEEDED(pWIC->CreateDecoderFromFilename(path.c_str(),NULL,GENERIC_READ,WICDecodeMetadataCacheOnLoad,&pDecoder)))
+  if (img.cbFile > IMG_MAXFILE)
+    img.iNote = IMG_NOTE_FILESIZE;
+  else if (pWIC && SUCCEEDED(pWIC->CreateDecoderFromFilename(path.c_str(),NULL,GENERIC_READ,WICDecodeMetadataCacheOnLoad,&pDecoder)))
     Decode(pDecoder,img);
   if (pDecoder) pDecoder->Release();
+  if (img.pSource)
+    cbLocal += (size_t)img.cx * img.cy * 4;
   return &(images[path] = img);
 }
 
@@ -985,6 +1264,20 @@ void PreviewContainer::draw_image(litehtml::uint_ptr,const litehtml::background_
 
 //  Elements -------------------------------------------------------------------
 
+// Why an image is not shown, in place of the image
+static std::string ImageNote(const PreviewImage &img)
+{
+  char sz[160];
+  double mb = (img.iNote == IMG_NOTE_FILESIZE) ? img.cbFile / 1048576.0 : (double)img.cx * img.cy * 4 / 1048576.0;
+  if (img.iNote == IMG_NOTE_FILESIZE)
+    sprintf_s(sz,"Image file too large to show (%.0f MB)",mb);
+  else if (img.iNote == IMG_NOTE_TOOLARGE)
+    sprintf_s(sz,"Image too large to show (%u\xC3\x97%u, %.0f MB)",img.cx,img.cy,mb);
+  else
+    sprintf_s(sz,"Image not shown, no memory left for images (%u\xC3\x97%u, %.0f MB)",img.cx,img.cy,mb);
+  return sz;
+}
+
 // An image that is not shown: its alt text instead
 class PreviewAltText : public litehtml::html_tag
 {
@@ -1006,8 +1299,18 @@ litehtml::element::ptr PreviewContainer::create_element(const char *tag_name,con
   auto alt = attributes.find("alt");
   auto el = std::make_shared<PreviewAltText>(d);
   el->set_attr("class","img-alt");
+  std::string text;
+  if (src != attributes.end()) {
+    PreviewImage *pImg = GetImage(src->second.c_str());
+    if (pImg && pImg->iNote != IMG_NOTE_NONE) {
+      text = ImageNote(*pImg);
+      cImageNotes++;
+    }
+  }
   if (alt != attributes.end() && !alt->second.empty())
-    el->appendChild(std::make_shared<litehtml::el_text>(alt->second.c_str(),d));
+    text = text.empty() ? alt->second : text + ": " + alt->second;
+  if (!text.empty())
+    el->appendChild(std::make_shared<litehtml::el_text>(text.c_str(),d));
   return el;
 }
 
@@ -1131,6 +1434,8 @@ static void SetProps()
   SetProp(hwndPreview,PROP_BLOCKED,(HANDLE)(INT_PTR)vBlocked.size());
   SetProp(hwndPreview,PROP_BAR,(HANDLE)(INT_PTR)BarHeight());
   SetProp(hwndPreview,PROP_WEBIMGS,(HANDLE)(INT_PTR)cWebLoaded);
+  SetProp(hwndPreview,PROP_IMGKB,(HANDLE)(INT_PTR)((cbWeb + cbLocal) / 1024));
+  SetProp(hwndPreview,PROP_IMGNOTES,(HANDLE)(INT_PTR)cImageNotes);
 }
 
 static int ContentHeight()
@@ -1167,6 +1472,8 @@ static void ScrollTo(int y)
 static void PrepareFastDraw();
 static void SelInvalidateRuns();
 static void SelReset();
+static void SelEnsureRuns();
+static BOOL SelHasText();
 static void PaintSelection(float yOffset,float cssH);
 
 // Lays the parsed document out for the current width and zoom
@@ -1186,6 +1493,10 @@ static void Relayout()
     pc.doc->render(pc.cssWidth);
   }
   SelInvalidateRuns();
+  // The text is the same, only the boxes moved: a selection keeps its range
+  // and its highlight
+  if (SelHasText())
+    SelEnsureRuns();
   PrepareFastDraw();
   UpdateScrollbar();
   InvalidateRect(hwndPreview,NULL,FALSE);
@@ -1284,6 +1595,8 @@ static void Render()
   pc.doc.reset();
   pc.cursor.clear();
   vBlocked.clear();
+  uImageGen++;
+  cImageNotes = 0;
   if (cWidths > 400000) {   // no font is in use now
     widthCache.clear();
     cWidths = 0;
@@ -1540,6 +1853,7 @@ static BOOL   bSelDragged = FALSE;    // and it has moved far enough to select
 static POINT  ptSelDown;              // where it went down, client coordinates
 static POINT  ptSelLast;              // where it was last, client coordinates
 static int    iSep = SEP_NONE;        // separator due before the next text
+static int    cCellTabs = 0;          // tabs due between table cells, even empty ones
 #define IDT_PREVIEW_AUTOSCROLL 3
 
 static void SelAppend(const std::wstring &w)
@@ -1547,8 +1861,19 @@ static void SelAppend(const std::wstring &w)
   selText += w;
 }
 
-// Writes the separator that is due, if there is text before it
+static void SelFlushSep();
+
+// Writes the separator that is due, if there is text before it, then the
+// tabs between table cells. Those are kept apart, so that empty cells
+// (leading, between others, trailing) keep their place in the row.
 static void SelFlush()
+{
+  SelFlushSep();
+  selText.append(cCellTabs,L'\t');
+  cCellTabs = 0;
+}
+
+static void SelFlushSep()
 {
   if (iSep == SEP_NONE || selText.empty()) {
     iSep = SEP_NONE;
@@ -1660,7 +1985,7 @@ static void SelWalk(const litehtml::element::ptr &el,int *pCellsInRow)
   switch (d) {
     case litehtml::display_table_cell:
       if (pCellsInRow && (*pCellsInRow)++ > 0)
-        SelRequest(SEP_TAB);
+        cCellTabs++;
       break;
     case litehtml::display_table_row:
       pCellsInRow = &cCells;
@@ -1683,6 +2008,9 @@ static void SelWalk(const litehtml::element::ptr &el,int *pCellsInRow)
   SelRequest(sep);
   for (auto &child : el->children())
     SelWalk(child,pCellsInRow);
+  // Tabs of empty cells at the end of the row, before its line end
+  if (d == litehtml::display_table_row && cCellTabs > 0)
+    SelFlush();
   SelRequest(sep);
 }
 
@@ -1713,9 +2041,11 @@ static void SelEnsureRuns()
   vRuns.clear();
   vPreTabs.clear();
   iSep = SEP_NONE;
+  cCellTabs = 0;
   if (pc.doc && pc.doc->root())
     SelWalk(pc.doc->root(),NULL);
   iSep = SEP_NONE;
+  cCellTabs = 0;
   iSelAnchor = std::min(iSelAnchor,selText.size());
   iSelCaret = std::min(iSelCaret,selText.size());
 }
@@ -1804,6 +2134,8 @@ static size_t OffsetAtClient(int x,int y)
 // Draws the selection over the document, with the transform of the document
 static void PaintSelection(float yOffset,float cssH)
 {
+  int cBoxes = 0;
+  SetProp(hwndPreview,PROP_SELPAINT,(HANDLE)0);
   if (!SelHasText() || !bRunsValid)
     return;
   size_t s0 = std::min(iSelAnchor,iSelCaret), s1 = std::max(iSelAnchor,iSelCaret);
@@ -1819,9 +2151,12 @@ static void PaintSelection(float yOffset,float cssH)
       x0 = r.x + RunCharX(r,s0 - r.start);
     if (s1 < r.start + r.len)
       x1 = r.x + RunCharX(r,s1 - r.start);
-    if (x1 > x0)
+    if (x1 > x0) {
       pc.pRT->FillRectangle(D2D1::RectF(x0,r.y + yOffset,x1,r.y + r.cy + yOffset),pc.pBrush);
+      cBoxes++;
+    }
   }
+  SetProp(hwndPreview,PROP_SELPAINT,(HANDLE)(INT_PTR)cBoxes);
 }
 
 static void SelSet(size_t anchor,size_t caret)
@@ -1986,6 +2321,13 @@ static LRESULT CALLBACK Preview_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
   {
     case WM_ERASEBKGND:
       return 1;
+
+    // Commands that change the source are disabled while the preview has
+    // the focus: the toolbar shows that
+    case WM_SETFOCUS:
+    case WM_KILLFOCUS:
+      PostMessage(hwndMain,WM_PREVIEWFOCUS,0,0);
+      break;
 
     case WM_PAINT:
       {
