@@ -231,3 +231,7 @@ The editor looks for `Notepad3.ini` beside the executable first and falls back t
 - **litehtml** 0.10, the HTML and CSS layout engine in litehtml/, is Copyright (c) 2013 Yuri Kobets (tordex) and is distributed under the BSD 3-Clause license. See [litehtml/LICENSE](litehtml/LICENSE). It includes the **gumbo** HTML parser, distributed under the Apache License 2.0. See [litehtml/src/gumbo/LICENSE](litehtml/src/gumbo/LICENSE).
 
 All of these licenses require their copyright notices to be kept with the source and with any binary distribution. Florian Balmer's name may not be used to endorse or promote this fork.
+
+---
+
+This work would not have been undertaken without Claude and GPT-based AI assistance. Could it be done? Likely, but not as quickly and not as likely - personally, I've been programming computers for way too long to be excited enough to do these types of projects in my spare time any longer. As much as I love writing code, I find other things more interesting now, such as playing with synthesizers and programming sequencers. AI-assisted software development makes sense, just as using code generation template assisted programming did back when systems like Ruby on Rails made it more common. The idea that template-based coding would stop there originates from neglecting to extrapolate the available data into the future. If you have philosophical differences with using this type of software.... don't. No one is forcing you to use it. Enjoy your own notepad replacement of choice and forget you saw this. :P Thank you!
