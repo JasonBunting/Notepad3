@@ -114,6 +114,7 @@
     <ClCompile Include="src\Helpers.c" />
     <ClCompile Include="src\Notepad3.c" />
     <ClCompile Include="src\Print.cpp" />
+    <ClCompile Include="src\OpenDlg.cpp" />
     <ClCompile Include="src\Styles.c" />
     <ClCompile Include="src\Session.c" />
     <ClCompile Include="src\Tabs.c" />
@@ -668,6 +669,7 @@
     <ClInclude Include="src\Session.h" />
     <ClInclude Include="src\Tabs.h" />
     <ClInclude Include="src\FindAll.h" />
+    <ClInclude Include="src\OpenDlg.h" />
     <ClInclude Include="src\DarkMode.h" />
     <ClInclude Include="src\version.h" />
     <ClInclude Include="scintilla\include\ILexer.h" />

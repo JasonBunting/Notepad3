@@ -40,6 +40,7 @@
 #include "helpers.h"
 #include "DarkMode.h"
 #include "Preview.h"
+#include "OpenDlg.h"
 #include "resource.h"
 
 
@@ -1223,11 +1224,8 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
           DragQueryFile(hDrop,i,szBuf,COUNTOF(szBuf));
 
-          if (PathIsDirectory(szBuf)) {
-            WCHAR tchFile[MAX_PATH];
-            if (OpenFileDlg(hwndMain,tchFile,COUNTOF(tchFile),szBuf))
-              FileLoad(FALSE,FALSE,FALSE,FALSE,tchFile);
-          }
+          if (PathIsDirectory(szBuf))
+            OpenFilesDlg(hwndMain,szBuf);
 
           else
             FileLoad(FALSE,FALSE,FALSE,FALSE,szBuf);
@@ -2571,7 +2569,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
 
     case IDM_FILE_OPEN:
-      FileLoad(FALSE,FALSE,FALSE,FALSE,L"");
+      OpenFilesDlg(hwndMain,NULL);
       break;
 
 
@@ -2917,12 +2915,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
             PathGetLnkPath(tchSelItem,tchSelItem,COUNTOF(tchSelItem));
 
           if (PathIsDirectory(tchSelItem))
-          {
-            WCHAR tchFile[MAX_PATH];
-
-            if (OpenFileDlg(hwndMain,tchFile,COUNTOF(tchFile),tchSelItem))
-              FileLoad(FALSE,FALSE,FALSE,FALSE,tchFile);
-          }
+            OpenFilesDlg(hwndMain,tchSelItem);
           else
             FileLoad(FALSE,FALSE,FALSE,FALSE,tchSelItem);
           }
@@ -7763,7 +7756,32 @@ BOOL FileSave(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy)
 
 //=============================================================================
 //
-//  OpenFileDlg()
+//  GetOpenDlgDir() - The folder the Open dialog box starts in
+//
+static void GetOpenDlgDir(LPWSTR lpszDir,int cchDir)
+{
+  if (lstrlen(pCurDoc->szCurFile)) {
+    lstrcpyn(lpszDir,pCurDoc->szCurFile,cchDir);
+    PathRemoveFileSpec(lpszDir);
+  }
+  else if (lstrlen(tchDefaultDir)) {
+    ExpandEnvironmentStrings(tchDefaultDir,lpszDir,cchDir);
+    if (PathIsRelative(lpszDir)) {
+      WCHAR tchModule[MAX_PATH];
+      GetModuleFileName(NULL,tchModule,COUNTOF(tchModule));
+      PathRemoveFileSpec(tchModule);
+      PathAppend(tchModule,lpszDir);
+      PathCanonicalize(lpszDir,tchModule);
+    }
+  }
+  else
+    lstrcpyn(lpszDir,g_wchWorkingDirectory,cchDir);
+}
+
+
+//=============================================================================
+//
+//  OpenFileDlg() - Selects a single file
 //
 //
 BOOL OpenFileDlg(HWND hwnd,LPWSTR lpstrFile,int cchFile,LPCWSTR lpstrInitialDir)
@@ -7776,24 +7794,8 @@ BOOL OpenFileDlg(HWND hwnd,LPWSTR lpstrFile,int cchFile,LPCWSTR lpstrInitialDir)
   lstrcpy(szFile,L"");
   Style_GetOpenDlgFilterStr(szFilter,COUNTOF(szFilter));
 
-  if (!lpstrInitialDir) {
-    if (lstrlen(pCurDoc->szCurFile)) {
-      lstrcpy(tchInitialDir,pCurDoc->szCurFile);
-      PathRemoveFileSpec(tchInitialDir);
-    }
-    else if (lstrlen(tchDefaultDir)) {
-      ExpandEnvironmentStrings(tchDefaultDir,tchInitialDir,COUNTOF(tchInitialDir));
-      if (PathIsRelative(tchInitialDir)) {
-        WCHAR tchModule[MAX_PATH];
-        GetModuleFileName(NULL,tchModule,COUNTOF(tchModule));
-        PathRemoveFileSpec(tchModule);
-        PathAppend(tchModule,tchInitialDir);
-        PathCanonicalize(tchInitialDir,tchModule);
-      }
-    }
-    else
-      lstrcpy(tchInitialDir,g_wchWorkingDirectory);
-  }
+  if (!lpstrInitialDir)
+    GetOpenDlgDir(tchInitialDir,COUNTOF(tchInitialDir));
 
   ZeroMemory(&ofn,sizeof(OPENFILENAME));
   ofn.lStructSize = sizeof(OPENFILENAME);
@@ -7814,6 +7816,39 @@ BOOL OpenFileDlg(HWND hwnd,LPWSTR lpstrFile,int cchFile,LPCWSTR lpstrInitialDir)
 
   else
     return FALSE;
+}
+
+
+//=============================================================================
+//
+//  OpenFilesDlg() - Selects one or more files and opens each in a tab
+//
+//
+BOOL OpenFilesDlg(HWND hwnd,LPCWSTR lpstrInitialDir)
+{
+  BOOL bOpened = FALSE;
+  WCHAR szFilter[NUMLEXERS*1024];
+  WCHAR tchInitialDir[MAX_PATH] = L"";
+  LPWSTR lpList, lpFile;
+
+  Style_GetOpenDlgFilterStr(szFilter,COUNTOF(szFilter));
+  if (!lpstrInitialDir)
+    GetOpenDlgDir(tchInitialDir,COUNTOF(tchInitialDir));
+
+  lpList = OpenDlg_SelectFiles(hwnd,(lpstrInitialDir) ? lpstrInitialDir : tchInitialDir,
+             szFilter,tchDefaultExtension);
+  if (!lpList)
+    return FALSE;
+
+  for (lpFile = lpList; *lpFile; lpFile += lstrlen(lpFile) + 1) {
+    if (lstrlen(lpFile) >= MAX_PATH)
+      MsgBox(MBWARN,IDS_ERR_LOADFILE,lpFile);
+    else if (FileLoad(FALSE,FALSE,FALSE,FALSE,lpFile))
+      bOpened = TRUE;
+  }
+
+  LocalFree(lpList);
+  return bOpened;
 }
 
 

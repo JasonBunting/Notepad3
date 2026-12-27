@@ -40,6 +40,7 @@
 #pragma warning(disable:4200)
 extern "C" {
 #include "helpers.h"
+#include "dialogs.h"
 #include "edit.h"
 #include "styles.h"
 #include "document.h"
@@ -65,6 +66,7 @@ extern RECT rcEdit;
 #define WM_PREVIEW_UPDATE (WM_APP + 0x50)   // re-arrange after a mode change
 #define WM_PREVIEW_RENDER (WM_APP + 0x51)   // parse again
 #define WM_PREVIEW_IMAGE  (WM_APP + 0x52)   // a web image arrived, lParam is the WebJob
+#define WM_PREVIEW_OPENLINK (WM_APP + 0x53)   // open the document in linkFile
 #define IDT_PREVIEW_TEXT  1
 #define IDT_PREVIEW_IMAGES 2
 
@@ -1101,7 +1103,7 @@ std::wstring PreviewContainer::ResolvePath(const char *src)
     if (w.size() >= COUNTOF(tch))
       return std::wstring();
     lstrcpyn(tch,w.c_str(),COUNTOF(tch));
-    UrlUnescapeW(tch,NULL,NULL,URL_UNESCAPE_INPLACE);
+    UrlUnescapeW(tch,NULL,NULL,URL_UNESCAPE_INPLACE|URL_UNESCAPE_AS_UTF8);
     w = tch;
     std::replace(w.begin(),w.end(),L'/',L'\\');
   }
@@ -2291,6 +2293,66 @@ static litehtml::element::ptr FindAnchor(const litehtml::element::ptr &el,const 
   return nullptr;
 }
 
+// Scrolls to a heading or anchor, given as in the link, without the #
+static void ScrollToAnchor(const std::string &anchor)
+{
+  if (anchor.empty() || !pc.doc)
+    return;
+  WCHAR tch[1024];
+  lstrcpyn(tch,Utf8ToWide(anchor.c_str()).c_str(),COUNTOF(tch));
+  UrlUnescapeW(tch,NULL,NULL,URL_UNESCAPE_INPLACE|URL_UNESCAPE_AS_UTF8);
+  std::map<std::string,int> slugs;
+  auto el = FindAnchor(pc.doc->root(),WideToUtf8(tch),slugs);
+  if (el)
+    ScrollTo((int)(el->get_placement().y * fScale));
+}
+
+// A link to a local file, clicked in the preview: opened after the click is
+// handled, since switching tabs replaces the document the link is part of
+static std::wstring linkFile;
+static std::string  linkAnchor;
+
+// Always opened as text in a tab, never run
+static void OpenLinkedFile()
+{
+  std::wstring file;
+  std::string anchor;
+  file.swap(linkFile);
+  anchor.swap(linkAnchor);
+  if (file.empty() || !IsWindowEnabled(hwndMain))
+    return;
+
+  if (PathIsDirectoryW(file.c_str())) {
+    OpenFilesDlg(hwndMain,file.c_str());
+    return;
+  }
+  if (!PathFileExistsW(file.c_str())) {
+    MsgBox(MBWARN,IDS_ERR_LOADFILE,file.c_str());
+    return;
+  }
+
+  int mode = ModeOf(pCurDoc);
+  BOOL bOpened = FileLoad(FALSE,FALSE,FALSE,FALSE,file.c_str());
+  if (!bOpened)
+    return;
+  // A new tab is shown like the one with the link, if it is Markdown. A tab
+  // that was already open keeps its mode.
+  if (bOpened != FILELOAD_ALREADYOPEN)
+    Preview_SetMode(mode);
+  if (!anchor.empty() && ModeOf(pCurDoc) != PREVIEW_SOURCE) {
+    if (pShown != pCurDoc || bDirty || !pc.doc)
+      Render();
+    ScrollToAnchor(anchor);
+  }
+}
+
+// mailto:, vscode: and the like, but not C:
+static bool HasScheme(const char *url)
+{
+  size_t n = strcspn(url,":/\\?#");
+  return url[n] == ':' && n > 1;
+}
+
 void PreviewContainer::on_anchor_click(const char *url,const litehtml::element::ptr &)
 {
   if (!url)
@@ -2299,14 +2361,17 @@ void PreviewContainer::on_anchor_click(const char *url,const litehtml::element::
     std::wstring w = Utf8ToWide(url);
     ShellExecuteW(hwndMain,L"open",w.c_str(),NULL,NULL,SW_SHOWNORMAL);
   }
-  else if (url[0] == '#' && url[1] && doc) {
-    WCHAR tch[1024];
-    lstrcpyn(tch,Utf8ToWide(url + 1).c_str(),COUNTOF(tch));
-    UrlUnescapeW(tch,NULL,NULL,URL_UNESCAPE_INPLACE);
-    std::map<std::string,int> slugs;
-    auto el = FindAnchor(doc->root(),WideToUtf8(tch),slugs);
-    if (el)
-      ScrollTo((int)(el->get_placement().y * fScale));
+  else if (url[0] == '#')
+    ScrollToAnchor(url + 1);
+  else if (!HasScheme(url) || StartsWithI(url,"file:")) {
+    std::string path = url;
+    size_t hash = path.find('#');
+    linkAnchor = (hash != std::string::npos) ? path.substr(hash + 1) : std::string();
+    if (hash != std::string::npos)
+      path.erase(hash);
+    linkFile = ResolvePath(path.c_str());
+    if (!linkFile.empty())
+      PostMessage(hwndPreview,WM_PREVIEW_OPENLINK,0,0);
   }
 }
 
@@ -2607,6 +2672,10 @@ static LRESULT CALLBACK Preview_WndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM
 
     case WM_PREVIEW_UPDATE:
       Preview_DocSwitched();
+      return 0;
+
+    case WM_PREVIEW_OPENLINK:
+      OpenLinkedFile();
       return 0;
 
     case WM_CONTEXTMENU:

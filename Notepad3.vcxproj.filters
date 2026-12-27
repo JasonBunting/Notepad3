@@ -57,6 +57,9 @@
     <ClCompile Include="src\Print.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\OpenDlg.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\Styles.c">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -468,6 +471,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\FindAll.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\OpenDlg.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\DarkMode.h">

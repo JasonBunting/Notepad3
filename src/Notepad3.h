@@ -155,6 +155,7 @@ BOOL FileLoad(BOOL,BOOL,BOOL,BOOL,LPCWSTR);
 #define FILELOAD_ALREADYOPEN 2 // returned by FileLoad() if it only switched tabs
 BOOL FileSave(BOOL,BOOL,BOOL,BOOL);
 BOOL OpenFileDlg(HWND,LPWSTR,int,LPCWSTR);
+BOOL OpenFilesDlg(HWND,LPCWSTR);
 BOOL SaveFileDlg(HWND,LPWSTR,int,LPCWSTR);
 
 
